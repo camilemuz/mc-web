@@ -75,8 +75,14 @@ export const SectionMemberships: React.FC = () => {
         </div>
       </div>
 
-      {/* Three Pricing Plans */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-stretch">
+      {/* Pricing Plans */}
+      <div
+        className={`grid grid-cols-1 gap-8 items-stretch ${
+          MEMBERSHIPS_DATA.length === 2
+            ? 'md:grid-cols-2 max-w-4xl mx-auto'
+            : 'md:grid-cols-3'
+        }`}
+      >
         {MEMBERSHIPS_DATA.map((plan) => {
           const price = billingCycle === 'monthly' ? plan.monthly : plan.annual;
           const period = billingCycle === 'monthly' ? '/mes' : '/año';
@@ -158,6 +164,13 @@ export const SectionMemberships: React.FC = () => {
             </Spotlight>
           );
         })}
+      </div>
+
+      {/* Primer Plantel registration notice */}
+      <div className="mt-8 max-w-4xl mx-auto p-4 rounded-xl bg-slate-100/80 dark:bg-neutral-900/70 border border-slate-200 dark:border-neutral-800 text-center">
+        <p className="text-xs text-slate-600 dark:text-neutral-400">
+          <strong className="text-slate-900 dark:text-white">Nota institucional:</strong> Las inscripciones están abiertas exclusivamente para las categorías formativas (Sub 7 a Sub 19). <span className="text-[#E6002B] font-semibold">El Primer Plantel no tiene inscripciones abiertas</span>; el ingreso es únicamente por promoción interna de nuestra cantera o convocatoria directa del cuerpo técnico.
+        </p>
       </div>
     </section>
   );

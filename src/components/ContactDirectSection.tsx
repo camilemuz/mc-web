@@ -348,7 +348,6 @@ export const ContactDirectSection: React.FC<ContactDirectSectionProps> = ({ onNe
                   >
                     <option value="Sub 7 a Sub 13 (15:00 a 16:30)">Inscripción Sub 7 a Sub 13 (15:00 a 16:30)</option>
                     <option value="Sub 15 a Sub 19 (16:30 a 18:00)">Inscripción Sub 15 a Sub 19 (16:30 a 18:00)</option>
-                    <option value="Pruebas de Captación Primer Plantel">Pruebas Primer Plantel</option>
                     <option value="Consulta General">Otra Consulta</option>
                   </select>
                 </div>

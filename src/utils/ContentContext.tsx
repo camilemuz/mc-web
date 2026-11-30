@@ -283,7 +283,13 @@ function mergeWithInitial(parsed: Partial<SiteContentState>): SiteContentState {
 
   const membershipsMerged =
     parsed.memberships && parsed.memberships.length > 0
-      ? parsed.memberships.map((m) => ({ ...m, features: m.features || [] }))
+      ? parsed.memberships
+          .filter(
+            (m) =>
+              m.id !== 'elite' &&
+              !String(m.name || '').toLowerCase().includes('primer plantel')
+          )
+          .map((m) => ({ ...m, features: m.features || [] }))
       : INITIAL_CONTENT.memberships;
 
   return {
