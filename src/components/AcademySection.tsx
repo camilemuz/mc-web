@@ -293,12 +293,13 @@ export const AcademySection: React.FC<AcademySectionProps> = ({ onNewLead }) => 
                     onChange={(e) => setSelectedAge(e.target.value)}
                     className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-800 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
                   >
-                    <option value="Sub-8">Sub-8 (6 a 8 años)</option>
-                    <option value="Sub-10">Sub-10 (9 a 10 años)</option>
-                    <option value="Sub-12">Sub-12 (11 a 12 años)</option>
-                    <option value="Sub-14">Sub-14 (13 a 14 años)</option>
-                    <option value="Sub-16">Sub-16 (15 a 16 años)</option>
-                    <option value="Sub-18">Sub-18 (17 a 18 años)</option>
+                    <option value="Sub-7">Sub-7 (5 a 7 años)</option>
+                    <option value="Sub-9">Sub-9 (8 a 9 años)</option>
+                    <option value="Sub-11">Sub-11 (10 a 11 años)</option>
+                    <option value="Sub-13">Sub-13 (12 a 13 años)</option>
+                    <option value="Sub-15">Sub-15 (14 a 15 años)</option>
+                    <option value="Sub-17">Sub-17 (16 a 17 años)</option>
+                    <option value="Sub-19">Sub-19 (18 a 19 años)</option>
                   </select>
                 </div>
 
