@@ -105,10 +105,12 @@ function sanitizePlayerPayload(pl: Player) {
   const position = VALID_PLAYER_POSITIONS.includes(pl.position) ? pl.position : 'Mediocampista';
   const category = VALID_PLAYER_CATEGORIES.includes(pl.category) ? pl.category : 'primer-plantel';
   const preferredFoot = VALID_FEET.includes(pl.preferredFoot) ? pl.preferredFoot : 'Derecho';
+  const parsedNumber = Number(pl.number);
+  const parsedSpeed = Number(pl.topSpeedKmH);
   const docData: Record<string, unknown> = {
     id,
     name: String(pl.name || 'Jugador MC').slice(0, 120),
-    number: Math.max(0, Math.min(99, Number(pl.number) || 10)),
+    number: Math.max(0, Math.min(99, Number.isFinite(parsedNumber) ? parsedNumber : 10)),
     position,
     category,
     age: Math.max(4, Math.min(65, Number(pl.age) || 18)),
@@ -118,14 +120,16 @@ function sanitizePlayerPayload(pl: Player) {
     matchesPlayed: Math.max(0, Math.min(2000, Number(pl.matchesPlayed) || 0)),
     goals: Math.max(0, Math.min(2000, Number(pl.goals) || 0)),
     assists: Math.max(0, Math.min(2000, Number(pl.assists) || 0)),
-    topSpeedKmH: Math.max(0, Math.min(50, Number(pl.topSpeedKmH) || 28)),
+    topSpeedKmH: Math.max(0, Math.min(50, Number.isFinite(parsedSpeed) ? parsedSpeed : 28)),
     passAccuracy: Math.max(0, Math.min(100, Number(pl.passAccuracy) || 85)),
     stamina: Math.max(0, Math.min(100, Number(pl.stamina) || 85)),
     bio: String(pl.bio || '').slice(0, 1200),
     updatedAt: serverTimestamp(),
   };
   if (pl.nickname) docData.nickname = String(pl.nickname).slice(0, 80);
-  if (pl.image && pl.image.length <= 500000) docData.image = pl.image;
+  if (pl.image && pl.image.trim().length > 0 && pl.image.length <= 500000) {
+    docData.image = pl.image;
+  }
   return { id, docData };
 }
 

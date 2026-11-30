@@ -116,7 +116,10 @@ const PlayerCard3D: React.FC<PlayerCard3DProps> = ({ player, onSelect }) => {
               <img
                 src={player.image}
                 alt={player.name}
-                className="w-48 h-64 object-contain transition-transform duration-300 group-hover:scale-105 filter drop-shadow-[0_12px_18px_rgba(15,23,42,0.3)] dark:drop-shadow-[0_15px_20px_rgba(0,0,0,0.85)] z-10 pointer-events-none"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                className="w-52 h-64 object-contain object-bottom rounded-xl transition-transform duration-300 group-hover:scale-105 filter drop-shadow-[0_12px_18px_rgba(15,23,42,0.3)] dark:drop-shadow-[0_15px_20px_rgba(0,0,0,0.85)] [mask-image:linear-gradient(to_bottom,black_82%,transparent_100%)] z-10 pointer-events-none"
               />
             ) : (
               <svg

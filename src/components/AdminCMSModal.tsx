@@ -306,18 +306,24 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 760, 0.82);
+      let dataUrl = await compressImageFile(file, 720, 0.8);
+      if (dataUrl.length > 420000) {
+        dataUrl = await compressImageFile(file, 480, 0.7);
+      }
       if (playerId) {
         const updated = (content.heroPlayers || []).map((hp) =>
           hp.id === playerId ? { ...hp, image: dataUrl } : hp
         );
         updateHeroPlayers(updated);
-        triggerSaveNotification('¡Foto PNG 3D actualizada en la nube!');
+        triggerSaveNotification('¡Foto del Hero actualizada en la nube!');
       } else {
         setNewHeroImage(dataUrl);
+        triggerSaveNotification('Foto lista para agregar al Hero');
       }
     } catch {
       triggerSaveNotification('Error al procesar la imagen');
+    } finally {
+      e.target.value = '';
     }
   };
 
@@ -355,23 +361,30 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     triggerSaveNotification('Jugador 3D eliminado del Hero');
   };
 
-  // Player Image Upload Handler
+  // Player Image Upload Handler (auto-compresses to fit Firestore cleanly)
   const handlePlayerImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, playerId?: string) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const dataUrl = await compressImageFile(file, 640, 0.8);
+      let dataUrl = await compressImageFile(file, 640, 0.8);
+      if (dataUrl.length > 440000) {
+        dataUrl = await compressImageFile(file, 460, 0.7);
+      }
       if (playerId) {
+        const targetPlayer = players.find((p) => p.id === playerId);
         const updated = players.map((p) =>
           p.id === playerId ? { ...p, image: dataUrl } : p
         );
         onUpdatePlayers(updated);
-        triggerSaveNotification('¡Foto de jugador actualizada en la nube!');
+        triggerSaveNotification(`¡Foto de ${targetPlayer?.name || 'jugador'} guardada en la nube!`);
       } else {
         setNewPlayerImage(dataUrl);
+        triggerSaveNotification('Foto cargada y lista para guardar');
       }
     } catch {
-      triggerSaveNotification('Error al procesar la imagen');
+      triggerSaveNotification('Error al procesar la foto del jugador');
+    } finally {
+      e.target.value = '';
     }
   };
 
@@ -1175,7 +1188,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             <span>Subir Archivo PNG</span>
                             <input
                               type="file"
-                              accept="image/png,image/webp,image/jpeg"
+                              accept="image/*"
                               onChange={(e) => handleHeroImageUpload(e)}
                               className="hidden"
                             />
@@ -1227,7 +1240,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               <span>Cambiar PNG</span>
                               <input
                                 type="file"
-                                accept="image/png,image/webp,image/jpeg"
+                                accept="image/*"
                                 onChange={(e) => handleHeroImageUpload(e, hp.id)}
                                 className="hidden"
                               />
@@ -1323,7 +1336,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             <span>Subir</span>
                             <input
                               type="file"
-                              accept="image/png,image/webp,image/jpeg"
+                              accept="image/*"
                               onChange={(e) => handleHeroImageUpload(e, hp.id)}
                               className="hidden"
                             />
@@ -2218,34 +2231,43 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         />
                       </div>
                       <div className="sm:col-span-3">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
-                          Foto / Imagen PNG (Sin fondo recomendada)
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1.5">
+                          Foto del Jugador (Galería, Cámara o PNG sin fondo)
                         </label>
-                        <div className="flex flex-col sm:flex-row items-center gap-2">
-                          <input
-                            type="text"
-                            placeholder="https://... o sube un archivo PNG sin fondo"
-                            value={newPlayerImage}
-                            onChange={(e) => setNewPlayerImage(e.target.value)}
-                            className="flex-1 w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
-                          />
-                          <label className="px-3.5 py-2 bg-neutral-800 hover:bg-neutral-700 text-white rounded-lg text-xs font-mono font-bold flex items-center gap-2 cursor-pointer shrink-0 transition-colors border border-neutral-700">
-                            <Upload className="w-3.5 h-3.5 text-[#E6002B]" />
-                            <span>Subir PNG</span>
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                          <label className="px-4 py-2.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shrink-0 transition-colors shadow-md">
+                            <Camera className="w-4 h-4" />
+                            <span>{newPlayerImage ? 'Cambiar Foto' : 'Subir Foto del Jugador'}</span>
                             <input
                               type="file"
-                              accept="image/png,image/webp,image/jpeg"
+                              accept="image/*"
                               onChange={(e) => handlePlayerImageUpload(e)}
                               className="hidden"
                             />
                           </label>
+                          <input
+                            type="text"
+                            placeholder="O pega una URL de imagen (opcional)"
+                            value={newPlayerImage}
+                            onChange={(e) => setNewPlayerImage(e.target.value)}
+                            className="flex-1 w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          />
                         </div>
                         {newPlayerImage && (
-                          <div className="mt-2 flex items-center gap-3 p-2 bg-neutral-950 rounded-lg border border-neutral-800">
-                            <div className="w-12 h-12 rounded bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] flex items-center justify-center p-1 overflow-hidden">
-                              <img src={newPlayerImage} alt="Preview" className="w-full h-full object-contain filter drop-shadow-md" />
+                          <div className="mt-2.5 flex items-center justify-between gap-3 p-2.5 bg-neutral-950 rounded-xl border border-neutral-800">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-14 h-16 rounded-lg bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] flex items-center justify-center p-1 overflow-hidden shrink-0 border border-neutral-800">
+                                <img src={newPlayerImage} alt="Preview" className="w-full h-full object-contain filter drop-shadow-md" />
+                              </div>
+                              <span className="text-xs text-emerald-400 font-semibold truncate">Foto lista para subir a la nube</span>
                             </div>
-                            <span className="text-[11px] text-emerald-400 font-mono">✓ Previsualización del recorte sin fondo</span>
+                            <button
+                              type="button"
+                              onClick={() => setNewPlayerImage('')}
+                              className="px-2.5 py-1 text-[11px] rounded-lg bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 text-neutral-300 hover:text-red-300 cursor-pointer shrink-0"
+                            >
+                              Quitar
+                            </button>
                           </div>
                         )}
                       </div>
@@ -2295,23 +2317,27 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-2.5 flex-1">
-                            {/* Miniature player photo or number */}
-                            <div className="relative w-12 h-14 rounded-lg bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] border border-neutral-800 flex items-center justify-center overflow-hidden shrink-0 group">
+                            {/* Miniature player photo or number (tap to upload on mobile/desktop) */}
+                            <label
+                              className="relative w-14 h-16 rounded-xl bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] border border-neutral-700 hover:border-[#E6002B] flex items-center justify-center overflow-hidden shrink-0 cursor-pointer transition-colors"
+                              title="Toca para subir o cambiar la foto"
+                            >
                               {player.image ? (
                                 <img src={player.image} alt={player.name} className="w-full h-full object-contain filter drop-shadow-sm" />
                               ) : (
-                                <span className="text-sm font-black font-mono text-[#E6002B]">#{player.number}</span>
+                                <span className="text-sm font-black font-mono text-[#E6002B]">#{player.number === 0 ? 'DT' : player.number}</span>
                               )}
-                              <label className="absolute inset-0 bg-black/75 opacity-0 group-hover:opacity-100 flex items-center justify-center text-[9px] text-white font-mono cursor-pointer transition-opacity text-center p-0.5">
-                                <span>PNG</span>
-                                <input
-                                  type="file"
-                                  accept="image/png,image/webp,image/jpeg"
-                                  onChange={(e) => handlePlayerImageUpload(e, player.id)}
-                                  className="hidden"
-                                />
-                              </label>
-                            </div>
+                              <span className="absolute bottom-0 inset-x-0 bg-black/75 py-0.5 text-[8px] text-white font-mono text-center flex items-center justify-center gap-0.5">
+                                <Camera className="w-2.5 h-2.5 text-[#E6002B]" />
+                                <span>FOTO</span>
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => handlePlayerImageUpload(e, player.id)}
+                                className="hidden"
+                              />
+                            </label>
                             <div className="flex-1">
                               <input
                                 type="text"
@@ -2472,12 +2498,38 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           className="w-full bg-neutral-950 border border-neutral-800 rounded p-2 text-xs text-neutral-300 resize-none"
                         />
 
-                        {/* Player Photo Input & Upload */}
-                        <div className="flex items-center gap-2 pt-1 border-t border-neutral-800/80">
-                          <label className="text-[9px] font-mono text-neutral-500 uppercase shrink-0">Foto PNG:</label>
+                        {/* Prominent Player Photo Upload Bar (always visible on mobile & desktop) */}
+                        <div className="pt-2 border-t border-neutral-800/80 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="flex-1 min-w-[140px] px-3 py-2 bg-[#E6002B]/15 hover:bg-[#E6002B] border border-[#E6002B]/50 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all">
+                              <Camera className="w-3.5 h-3.5" />
+                              <span>{player.image ? 'Cambiar Foto del Jugador' : 'Subir Foto del Jugador'}</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => handlePlayerImageUpload(e, player.id)}
+                                className="hidden"
+                              />
+                            </label>
+                            {player.image && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const updated = players.map((p) =>
+                                    p.id === player.id ? { ...p, image: undefined } : p
+                                  );
+                                  onUpdatePlayers(updated);
+                                  triggerSaveNotification(`Foto eliminada de ${player.name}`);
+                                }}
+                                className="px-3 py-2 bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 hover:border-red-800 text-neutral-300 hover:text-red-300 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
+                              >
+                                Quitar
+                              </button>
+                            )}
+                          </div>
                           <input
                             type="text"
-                            placeholder="URL o sube PNG..."
+                            placeholder="O pega URL directa de la foto..."
                             value={player.image || ''}
                             onChange={(e) => {
                               const updated = players.map((p) =>
@@ -2485,17 +2537,8 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               onUpdatePlayers(updated);
                             }}
-                            className="flex-1 bg-neutral-950 border border-neutral-800 rounded px-2 py-0.5 text-[10px] text-neutral-400 font-mono"
+                            className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-[11px] text-neutral-400 font-mono focus:outline-none focus:border-[#E6002B]"
                           />
-                          <label className="px-2 py-0.5 bg-neutral-800 hover:bg-neutral-700 text-white rounded text-[10px] font-mono cursor-pointer shrink-0 transition-colors">
-                            <span>Subir</span>
-                            <input
-                              type="file"
-                              accept="image/png,image/webp,image/jpeg"
-                              onChange={(e) => handlePlayerImageUpload(e, player.id)}
-                              className="hidden"
-                            />
-                          </label>
                         </div>
                       </div>
                     ))}
