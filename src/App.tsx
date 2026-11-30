@@ -9,7 +9,16 @@ import {
   serverTimestamp,
   writeBatch,
 } from 'firebase/firestore';
-import { Product, CartItem, Match, NewsArticle, Player, AcademyLead } from './types';
+import {
+  Product,
+  CartItem,
+  Match,
+  NewsArticle,
+  Player,
+  AcademyLead,
+  ClubAlert,
+  ClubAlertCategory,
+} from './types';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { HeroFigmaStage } from './components/HeroFigmaStage';
@@ -32,12 +41,21 @@ import { FanZoneSection } from './components/FanZoneSection';
 import { NewsSection } from './components/NewsSection';
 import { ContactDirectSection } from './components/ContactDirectSection';
 import { AdminLoginModal } from './components/AdminLoginModal';
+import { PushNotificationBell, LiveAlertToast } from './components/PushNotificationCenter';
 const AdminCMSModal = lazy(() =>
   import('./components/AdminCMSModal').then((m) => ({ default: m.AdminCMSModal }))
 );
 import { PRODUCTS_DATA, CURRENT_LIVE_MATCH, NEWS_DATA, PLAYERS_DATA } from './data/mockData';
 import { useSiteContent, SyncStatus } from './utils/ContentContext';
 import { useAuth } from './utils/AuthContext';
+import {
+  formatAlertTimestamp,
+  isClubAlertRecent,
+  loadPushPrefs,
+  alertMatchesTopics,
+  showBrowserClubNotification,
+  listenForegroundFcmMessages,
+} from './utils/pushNotifications';
 import {
   db,
   auth,
@@ -255,6 +273,18 @@ export default function App() {
   // Academy Leads State (PII-isolated: synced ONLY when verified Admin is logged in)
   const [leads, setLeads] = useState<AcademyLead[]>([]);
 
+  // Club Push Alerts State (Real-time synced with Firestore alerts collection)
+  const [alerts, setAlerts] = useState<ClubAlert[]>([]);
+  const [activeToastAlert, setActiveToastAlert] = useState<{
+    id: string;
+    title: string;
+    body: string;
+    urgent?: boolean;
+    linkSection?: string;
+  } | null>(null);
+  const seenAlertIdsRef = useRef<Set<string>>(new Set());
+  const alertsBootstrappedRef = useRef(false);
+
   // Cloud write synchronization feedback for CMS
   const [cloudSyncState, setCloudSyncState] = useState<SyncStatus>('idle');
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
@@ -400,6 +430,82 @@ export default function App() {
         handleFirestoreError(error, OperationType.LIST, 'news', false);
       }
     );
+  }, []);
+
+  // 4b. Real-time Firestore listener: Club Push Alerts
+  useEffect(() => {
+    const colRef = collection(db, 'club_alerts');
+    return onSnapshot(
+      colRef,
+      (snapshot) => {
+        const list: ClubAlert[] = snapshot.docs
+          .map((d) => {
+            const data = d.data();
+            const cat =
+              data.category === 'partido' || data.category === 'noticia' || data.category === 'aviso'
+                ? (data.category as ClubAlertCategory)
+                : 'aviso';
+            const tsMs =
+              data.createdAt && typeof data.createdAt.toMillis === 'function'
+                ? data.createdAt.toMillis()
+                : 0;
+            return {
+              id: d.id,
+              title: String(data.title || 'Aviso Club MC'),
+              body: String(data.body || ''),
+              category: cat,
+              urgent: Boolean(data.urgent),
+              linkSection: typeof data.linkSection === 'string' ? data.linkSection : '#match-center',
+              createdBy: String(data.createdBy || ''),
+              createdAtLabel: String(data.createdAtLabel || 'Reciente'),
+              createdAtMs: tsMs,
+            };
+          })
+          .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+
+        setAlerts(list);
+
+        if (!alertsBootstrappedRef.current) {
+          list.forEach((a) => seenAlertIdsRef.current.add(a.id));
+          alertsBootstrappedRef.current = true;
+          return;
+        }
+
+        const prefs = loadPushPrefs();
+        const newest = list.find((a) => !seenAlertIdsRef.current.has(a.id));
+        list.forEach((a) => seenAlertIdsRef.current.add(a.id));
+
+        if (newest && isClubAlertRecent(newest)) {
+          const shouldNotify = !prefs.enabled || alertMatchesTopics(newest.category, prefs.topics);
+          if (shouldNotify) {
+            setActiveToastAlert(newest);
+            if (prefs.enabled) {
+              void showBrowserClubNotification(newest);
+            }
+          }
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'club_alerts', false);
+      }
+    );
+  }, []);
+
+  // Foreground FCM push listener
+  useEffect(() => {
+    return listenForegroundFcmMessages((payload) => {
+      const title = payload.notification?.title || payload.data?.title || 'Aviso Club MC';
+      const body = payload.notification?.body || payload.data?.body || '';
+      if (body) {
+        setActiveToastAlert({
+          id: `fcm-${Date.now()}`,
+          title,
+          body,
+          urgent: payload.data?.urgent === 'true',
+          linkSection: payload.data?.linkSection || '#match-center',
+        });
+      }
+    });
   }, []);
 
   // 5. Real-time Firestore listener: Academy Leads (ADMIN ONLY — PII strictly protected)
@@ -648,6 +754,63 @@ export default function App() {
     }
   }, []);
 
+  // Firestore Write: Admin publishes Club Push Alert
+  const handlePublishAlert = useCallback(
+    async (payload: {
+      title: string;
+      body: string;
+      category: ClubAlertCategory;
+      urgent: boolean;
+      linkSection: string;
+    }): Promise<boolean> => {
+      const uid = auth.currentUser?.uid;
+      if (!uid) return false;
+      const id = sanitizeId(`alert-${Date.now()}`, 'alert');
+      const createdAtLabel = formatAlertTimestamp(new Date());
+      const docData = {
+        id,
+        title: payload.title.trim().slice(0, 140),
+        body: payload.body.trim().slice(0, 400),
+        category: payload.category,
+        urgent: Boolean(payload.urgent),
+        linkSection: (payload.linkSection || '#match-center').slice(0, 64),
+        createdBy: uid,
+        createdAtLabel: createdAtLabel.slice(0, 64),
+        createdAt: serverTimestamp(),
+      };
+      setCloudSyncState('saving');
+      setCloudSyncError(null);
+      try {
+        await setDoc(doc(db, 'club_alerts', id), docData);
+        setCloudSyncState('saved');
+        return true;
+      } catch (error) {
+        setCloudSyncState('error');
+        setCloudSyncError(error instanceof Error ? error.message : 'Error al publicar alerta');
+        handleFirestoreError(error, OperationType.CREATE, `club_alerts/${id}`, false);
+        return false;
+      }
+    },
+    []
+  );
+
+  // Firestore Delete: Admin deletes Club Push Alert
+  const handleDeleteAlert = useCallback(async (alertId: string): Promise<void> => {
+    setAlerts((prev) => prev.filter((a) => a.id !== alertId));
+    if (!auth.currentUser) return;
+    const safeId = sanitizeId(alertId, 'alert');
+    setCloudSyncState('saving');
+    setCloudSyncError(null);
+    try {
+      await deleteDoc(doc(db, 'club_alerts', safeId));
+      setCloudSyncState('saved');
+    } catch (error) {
+      setCloudSyncState('error');
+      setCloudSyncError(error instanceof Error ? error.message : 'Error al eliminar alerta');
+      handleFirestoreError(error, OperationType.DELETE, `club_alerts/${safeId}`, false);
+    }
+  }, []);
+
   // Firestore Write: Public visitor submits new Academy/Contact Lead
   const handleNewLead = useCallback(
     async (newLead: AcademyLead) => {
@@ -726,7 +889,7 @@ export default function App() {
     return (
       <Suspense
         fallback={
-          <div className="min-h-screen bg-[#070709] text-white flex items-center justify-center text-xs font-mono">
+          <div className="min-h-screen bg-slate-50 dark:bg-[#070709] text-slate-900 dark:text-white flex items-center justify-center text-xs font-mono">
             Cargando Panel Administrador CMS...
           </div>
         }
@@ -746,6 +909,9 @@ export default function App() {
           leads={leads}
           onUpdateLeadStatus={handleUpdateLeadStatus}
           onDeleteLead={handleDeleteLead}
+          alerts={alerts}
+          onPublishAlert={handlePublishAlert}
+          onDeleteAlert={handleDeleteAlert}
           cloudSyncState={cloudSyncState}
           cloudSyncError={cloudSyncError}
         />
@@ -762,7 +928,10 @@ export default function App() {
         cartCount={totalCartCount}
         onOpenCart={() => setIsCartOpen(true)}
         onOpenAdmin={handleOpenAdmin}
+        notificationBell={<PushNotificationBell alerts={alerts} />}
       />
+
+      <LiveAlertToast alert={activeToastAlert} onDismiss={() => setActiveToastAlert(null)} />
 
       <main className="relative z-10">
         <HeroFigmaStage

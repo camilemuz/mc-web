@@ -73,7 +73,9 @@ import {
   Sun,
   Moon,
   Menu,
-  Bell
+  Bell,
+  LayoutDashboard,
+  Loader2
 } from 'lucide-react';
 
 interface AdminCMSModalProps {
@@ -105,6 +107,7 @@ interface AdminCMSModalProps {
 }
 
 type CMSTab =
+  | 'overview'
   | 'hero'
   | 'about'
   | 'squads'
@@ -177,7 +180,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
   const { theme, toggleTheme } = useTheme();
   const { user, isOwner, userRole } = useAuth();
-  const [activeTab, setActiveTab] = useState<CMSTab>('hero');
+  const [activeTab, setActiveTab] = useState<CMSTab>('overview');
   const [searchTerm, setSearchTerm] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
@@ -209,6 +212,17 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
         handleFirestoreError(error, OperationType.LIST, 'admins', false);
       }
     );
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setConfirmDelete(null);
+        setIsMobileNavOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   const handleAddTeamMember = async (e: React.FormEvent) => {
@@ -749,9 +763,15 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
   const handleDeleteNews = (id: string) => {
     playUiClick();
-    const updated = news.filter((n) => n.id !== id);
-    onUpdateNews(updated);
-    triggerSaveNotification('Noticia eliminada');
+    const target = news.find((n) => n.id === id);
+    setConfirmDelete({
+      label: `la noticia "${target?.title || 'seleccionada'}"`,
+      onConfirm: () => {
+        const updated = news.filter((n) => n.id !== id);
+        onUpdateNews(updated);
+        triggerSaveNotification('Noticia eliminada');
+      },
+    });
   };
 
   const scrollToSection = (id: string) => {
@@ -846,24 +866,27 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     reader.readAsText(file);
   };
 
-  const tabsConfig: { id: CMSTab; label: string; icon: any; category: string }[] = [
+  const newLeadsCount = leads.filter((l) => l.status === 'Nuevo').length;
+
+  const tabsConfig: { id: CMSTab; label: string; icon: any; category: string; badge?: number }[] = [
+    { id: 'overview', label: 'Inicio Rápido', icon: LayoutDashboard, category: 'Inicio' },
     { id: 'hero', label: 'Hero & Portada', icon: Sparkles, category: 'Diseño & Textos' },
-    { id: 'about', label: 'Quiénes Somos (Misión/Visión)', icon: Compass, category: 'Diseño & Textos' },
+    { id: 'about', label: 'Quiénes Somos', icon: Compass, category: 'Diseño & Textos' },
     { id: 'location', label: `Sucursales (${branchesList.length})`, icon: MapPin, category: 'Diseño & Textos' },
-    { id: 'squads', label: 'Categorías & Plantel', icon: Trophy, category: 'Deportes' },
     { id: 'match', label: 'Match Center en Vivo', icon: Radio, category: 'Deportes' },
+    { id: 'players', label: `Jugadores (${players.length})`, icon: Users, category: 'Deportes' },
+    { id: 'squads', label: 'Categorías & Plantel', icon: Trophy, category: 'Deportes' },
     { id: 'calendar', label: 'Agenda & Calendario', icon: Calendar, category: 'Deportes' },
-    { id: 'players', label: 'Fichas de Jugadores', icon: Users, category: 'Deportes' },
     { id: 'method', label: 'Metodología', icon: Layers, category: 'Formación' },
     { id: 'staff', label: 'Cuerpo Técnico', icon: Shield, category: 'Formación' },
+    { id: 'leads', label: `Inscritos & Leads (${leads.length})`, icon: GraduationCap, category: 'Comercial', badge: newLeadsCount || undefined },
     { id: 'memberships', label: 'Membresías & Cuotas', icon: CreditCard, category: 'Comercial' },
-    { id: 'store', label: 'Tienda 3D & Stock', icon: ShoppingBag, category: 'Comercial' },
-    { id: 'news', label: 'Noticias & Blog', icon: FileText, category: 'Comercial' },
-    { id: 'alerts', label: `Alertas Push FCM (${alerts.length})`, icon: Bell, category: 'Comercial' },
-    { id: 'leads', label: `Alumnos & Leads (${leads.length})`, icon: GraduationCap, category: 'Comercial' },
+    { id: 'store', label: `Tienda 3D (${products.length})`, icon: ShoppingBag, category: 'Comercial' },
+    { id: 'news', label: `Noticias (${news.length})`, icon: FileText, category: 'Comercial' },
+    { id: 'alerts', label: `Alertas Push (${alerts.length})`, icon: Bell, category: 'Comercial' },
     { id: 'faq', label: 'Preguntas Frecuentes', icon: HelpCircle, category: 'Ajustes' },
     { id: 'team', label: `Equipo & Marketing (${teamAdmins.length + 1})`, icon: Shield, category: 'Ajustes' },
-    { id: 'backup', label: 'Copia de Seguridad JSON', icon: Settings, category: 'Ajustes' },
+    { id: 'backup', label: 'Copia de Seguridad', icon: Settings, category: 'Ajustes' },
   ];
 
   const filteredTabs = tabsConfig.filter(
@@ -872,20 +895,30 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
       t.category.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const groupedCategories = Array.from(new Set(filteredTabs.map((t) => t.category)));
+
   const activeTabMeta = tabsConfig.find((t) => t.id === activeTab) || tabsConfig[0];
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#070709] text-white flex flex-col">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-slate-50 dark:bg-[#070709] text-slate-900 dark:text-white flex flex-col transition-colors duration-200">
+      {/* Floating Photo Optimization Toast */}
+      {uploadingPhotoId && (
+        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-[65] max-w-[92vw] px-4 py-2 rounded-xl bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 text-xs text-slate-800 dark:text-neutral-200 font-semibold flex items-center gap-2 shadow-2xl backdrop-blur-md">
+          <Loader2 className="w-4 h-4 text-[#E6002B] animate-spin shrink-0" />
+          <span>Optimizando foto y guardando en la nube...</span>
+        </div>
+      )}
+
       {/* Floating Save Toast (never breaks header on mobile) */}
       {savedNotice && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] px-4 py-2 rounded-xl bg-emerald-950/95 border border-emerald-700 text-xs text-emerald-300 font-semibold flex items-center gap-2 shadow-2xl backdrop-blur-md">
-          <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] px-4 py-2 rounded-xl bg-emerald-600 dark:bg-emerald-950/95 border border-emerald-500 dark:border-emerald-700 text-xs text-white dark:text-emerald-300 font-semibold flex items-center gap-2 shadow-2xl backdrop-blur-md">
+          <CheckCircle className="w-4 h-4 text-white dark:text-emerald-400 shrink-0" />
           <span className="truncate">{savedNotice}</span>
         </div>
       )}
 
       {/* Top Header Bar */}
-      <header className="sticky top-0 z-40 px-3 sm:px-6 py-2.5 sm:py-3 border-b border-neutral-800 flex items-center justify-between gap-2 sm:gap-4 bg-[#060608]/95 backdrop-blur-md shrink-0 shadow-lg w-full">
+      <header className="sticky top-0 z-40 px-3 sm:px-6 py-2.5 sm:py-3 border-b border-slate-200 dark:border-neutral-800 flex items-center justify-between gap-2 sm:gap-4 bg-white/95 dark:bg-[#060608]/95 backdrop-blur-md shrink-0 shadow-lg w-full">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           {/* Mobile Navigation Drawer Toggle */}
           <button
@@ -907,7 +940,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
               playUiClick();
               onClose();
             }}
-            className="hidden sm:flex px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 hover:border-neutral-500 text-neutral-200 hover:text-white text-xs font-semibold items-center gap-1.5 cursor-pointer transition-all shadow-sm shrink-0"
+            className="hidden sm:flex px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-300 dark:border-neutral-700 hover:border-slate-400 dark:hover:border-neutral-500 text-slate-800 dark:text-neutral-200 hover:text-slate-950 dark:hover:text-white text-xs font-semibold items-center gap-1.5 cursor-pointer transition-all shadow-sm shrink-0"
             title="Volver a la Página Principal"
           >
             <ArrowLeft className="w-4 h-4 text-[#E6002B]" />
@@ -924,11 +957,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-sm sm:text-lg font-bold font-display text-white truncate">
+              <h3 className="text-sm sm:text-lg font-bold font-display text-slate-900 dark:text-white truncate">
                 <span className="sm:hidden">PANEL ADMIN CMS</span>
                 <span className="hidden sm:inline">PANEL ADMINISTRADOR & CMS TOTAL</span>
               </h3>
-              <span className="px-2 py-0.5 rounded bg-[#E6002B]/20 border border-[#E6002B]/40 text-[10px] font-bold text-[#FF3355] uppercase hidden sm:inline-flex items-center gap-1 shrink-0">
+              <span className="px-2 py-0.5 rounded bg-red-50 dark:bg-[#E6002B]/20 border border-[#E6002B]/40 text-[10px] font-bold text-[#E6002B] dark:text-[#FF3355] uppercase hidden sm:inline-flex items-center gap-1 shrink-0">
                 <Shield className="w-2.5 h-2.5" />
                 <span>{userRole === 'owner' ? 'Propietario' : userRole === 'marketing' ? 'Marketing' : 'Admin'}</span>
               </span>
@@ -944,10 +977,10 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     title={cloudSyncError || undefined}
                     className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase hidden xl:inline-flex items-center gap-1 shrink-0 border ${
                       effectiveSync === 'error'
-                        ? 'bg-red-950/80 border-red-700 text-red-300'
+                        ? 'bg-red-50 dark:bg-red-950/80 border-red-200 dark:border-red-700 text-red-700 dark:text-red-300'
                         : effectiveSync === 'saving'
-                        ? 'bg-amber-950/80 border-amber-700 text-amber-300'
-                        : 'bg-emerald-950/80 border-emerald-800/60 text-emerald-400'
+                        ? 'bg-amber-50 dark:bg-amber-950/80 border-amber-200 dark:border-amber-700 text-amber-700 dark:text-amber-300'
+                        : 'bg-emerald-50 dark:bg-emerald-950/80 border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-400'
                     }`}
                   >
                     <Activity className="w-2.5 h-2.5" />
@@ -962,7 +995,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 );
               })()}
             </div>
-            <p className="hidden md:block text-xs text-neutral-400 truncate">
+            <p className="hidden md:block text-xs text-slate-600 dark:text-neutral-400 truncate">
               Edita textos, horarios, categorías, resultados, jugadores, noticias y mapa en tiempo real.
             </p>
           </div>
@@ -974,20 +1007,20 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             onClick={() => {
               playUiClick();
               toggleTheme();
-              triggerSaveNotification(theme === 'dark' ? 'Sitio web cambiado a Modo Claro' : 'Sitio web cambiado a Modo Oscuro');
+              triggerSaveNotification(theme === 'dark' ? 'Panel y Web cambiados a Modo Claro' : 'Panel y Web cambiados a Modo Oscuro');
             }}
-            className="w-9 h-9 sm:w-auto sm:px-3 sm:py-1.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 hover:border-neutral-500 text-neutral-200 hover:text-white rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
-            title={theme === 'dark' ? 'Cambiar sitio web a Modo Claro' : 'Cambiar sitio web a Modo Oscuro'}
+            className="w-9 h-9 sm:w-auto sm:px-3 sm:py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-neutral-900 dark:hover:bg-neutral-800 border border-slate-300 dark:border-neutral-700 hover:border-slate-400 dark:hover:border-neutral-500 text-slate-800 dark:text-neutral-200 hover:text-slate-950 dark:hover:text-white rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
+            title={theme === 'dark' ? 'Cambiar Panel y Web a Modo Claro' : 'Cambiar Panel y Web a Modo Oscuro'}
           >
             {theme === 'dark' ? (
               <>
-                <Sun className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-amber-400" />
-                <span className="hidden md:inline">Web: Claro</span>
+                <Sun className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-amber-700 dark:text-amber-400" />
+                <span className="hidden md:inline">Modo Claro</span>
               </>
             ) : (
               <>
-                <Moon className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-sky-400" />
-                <span className="hidden md:inline">Web: Oscuro</span>
+                <Moon className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-slate-700" />
+                <span className="hidden md:inline">Modo Oscuro</span>
               </>
             )}
           </button>
@@ -998,10 +1031,10 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 playUiClick();
                 onLogout();
               }}
-              className="w-9 h-9 sm:w-auto sm:px-3 sm:py-1.5 bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 hover:border-red-800 text-neutral-300 hover:text-red-300 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
+              className="w-9 h-9 sm:w-auto sm:px-3 sm:py-1.5 bg-white dark:bg-neutral-900 hover:bg-red-100 dark:hover:bg-red-950/60 border border-slate-300 dark:border-neutral-700 hover:border-red-300 dark:hover:border-red-800 text-slate-700 dark:text-neutral-300 hover:text-red-800 dark:hover:text-red-300 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm"
               title="Cerrar Sesión de Administrador"
             >
-              <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-red-400" />
+              <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-red-700 dark:text-red-400" />
               <span className="hidden md:inline">Cerrar Sesión</span>
             </button>
           )}
@@ -1011,7 +1044,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
               playUiClick();
               onClose();
             }}
-            className="w-9 h-9 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-neutral-400 hover:text-white flex items-center justify-center cursor-pointer transition-colors border border-neutral-800"
+            className="w-9 h-9 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-slate-600 dark:text-neutral-400 hover:text-slate-950 dark:hover:text-white flex items-center justify-center cursor-pointer transition-colors border border-slate-200 dark:border-neutral-800"
             title="Volver al Sitio Web"
           >
             <X className="w-5 h-5" />
@@ -1020,11 +1053,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
       </header>
 
       {/* Mobile Quick Section Strip (< lg) */}
-      <div className="lg:hidden sticky top-[57px] z-30 bg-[#09090D]/95 backdrop-blur-md border-b border-neutral-800/80 px-3 py-2 space-y-2">
+      <div className="lg:hidden sticky top-[57px] z-30 bg-white/95 dark:bg-[#09090D]/95 backdrop-blur-md border-b border-slate-200 dark:border-neutral-800/80 px-3 py-2 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <activeTabMeta.icon className="w-4 h-4 text-[#E6002B] shrink-0" />
-            <span className="text-xs font-bold text-white truncate">{activeTabMeta.label}</span>
+            <span className="text-xs font-bold text-slate-900 dark:text-white truncate">{activeTabMeta.label}</span>
           </div>
           <button
             type="button"
@@ -1032,7 +1065,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
               playUiClick();
               setIsMobileNavOpen(true);
             }}
-            className="px-2.5 py-1 rounded-lg bg-neutral-900 border border-neutral-700 text-[11px] font-semibold text-neutral-200 hover:text-white shrink-0 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-white dark:bg-neutral-900 border border-slate-300 dark:border-neutral-700 text-[11px] font-semibold text-slate-800 dark:text-neutral-200 hover:text-slate-950 dark:hover:text-white shrink-0 cursor-pointer"
           >
             Todas las secciones
           </button>
@@ -1053,10 +1086,10 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 shrink-0 transition-all cursor-pointer ${
                   isActive
                     ? 'bg-[#E6002B] text-white shadow-sm'
-                    : 'bg-neutral-900/90 text-neutral-400 border border-neutral-800 hover:text-white'
+                    : 'bg-white dark:bg-neutral-900/90 text-slate-600 dark:text-neutral-400 border border-slate-200 dark:border-neutral-800 hover:text-slate-950 dark:hover:text-white'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-[#E6002B]'}`} />
+                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-slate-900 dark:text-white' : 'text-[#E6002B]'}`} />
                 <span>{tab.label}</span>
               </button>
             );
@@ -1073,64 +1106,83 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
           <div className="absolute inset-0 bg-black/75 backdrop-blur-sm" />
           <aside
             onClick={(e) => e.stopPropagation()}
-            className="relative w-[82vw] max-w-[300px] h-full bg-[#060608] border-r border-neutral-800 flex flex-col shadow-2xl z-10"
+            className="relative w-[82vw] max-w-[300px] h-full bg-white dark:bg-[#060608] border-r border-slate-200 dark:border-neutral-800 flex flex-col shadow-2xl z-10"
           >
-            <div className="p-3.5 border-b border-neutral-800 flex items-center justify-between gap-2">
+            <div className="p-3.5 border-b border-slate-200 dark:border-neutral-800 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <img src="/logo-mc-shield.png" alt="Club MC" className="w-7 h-7 object-contain" />
-                <span className="text-sm font-bold font-display text-white">SECCIONES CMS</span>
+                <span className="text-sm font-bold font-display text-slate-900 dark:text-white">SECCIONES CMS</span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsMobileNavOpen(false)}
-                className="w-8 h-8 rounded-lg bg-neutral-900 border border-neutral-800 text-neutral-300 flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-300 flex items-center justify-center cursor-pointer"
                 aria-label="Cerrar menú"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-3 border-b border-neutral-800/60 shrink-0">
+            <div className="p-3 border-b border-slate-200 dark:border-neutral-800/60 shrink-0">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-slate-500 dark:text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   placeholder="Buscar sección..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full bg-neutral-900 border border-neutral-800 rounded-lg pl-8 pr-3 py-2 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-[#E6002B]"
+                  className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg pl-8 pr-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#E6002B]"
                 />
               </div>
             </div>
-            <div className="p-2 overflow-y-auto flex-1 space-y-1">
-              {filteredTabs.map((tab) => {
-                const Icon = tab.icon;
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      playUiClick();
-                      setActiveTab(tab.id);
-                      setIsMobileNavOpen(false);
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                      isActive
-                        ? 'bg-[#E6002B] text-white shadow-md shadow-[#E6002B]/25'
-                        : 'text-neutral-300 hover:text-white hover:bg-neutral-900/80'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-[#E6002B]'}`} />
-                      <span className="truncate">{tab.label}</span>
-                    </div>
-                    {isActive && <ChevronRight className="w-3.5 h-3.5 text-white/80 shrink-0" />}
-                  </button>
-                );
-              })}
+            <div className="p-2 overflow-y-auto flex-1 space-y-3">
+              {groupedCategories.map((cat) => (
+                <div key={cat} className="space-y-1">
+                  <div className="px-3 pt-1 text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-neutral-500 font-bold">
+                    {cat}
+                  </div>
+                  {filteredTabs
+                    .filter((t) => t.category === cat)
+                    .map((tab) => {
+                      const Icon = tab.icon;
+                      const isActive = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => {
+                            playUiClick();
+                            setActiveTab(tab.id);
+                            setIsMobileNavOpen(false);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                            isActive
+                              ? 'bg-[#E6002B] text-white shadow-md shadow-[#E6002B]/25'
+                              : 'text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-neutral-900/80'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-slate-900 dark:text-white' : 'text-[#E6002B]'}`} />
+                            <span className="truncate">{tab.label}</span>
+                          </div>
+                          {tab.badge ? (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold tabular-nums shrink-0 ${
+                                isActive ? 'bg-white/20 text-white' : 'bg-[#E6002B] text-white'
+                              }`}
+                            >
+                              {tab.badge}
+                            </span>
+                          ) : isActive ? (
+                            <ChevronRight className="w-3.5 h-3.5 text-white/80 shrink-0" />
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                </div>
+              ))}
             </div>
-            <div className="p-3 border-t border-neutral-800/80 bg-neutral-950/60 shrink-0">
+            <div className="p-3 border-t border-slate-200 dark:border-neutral-800/80 bg-slate-50 dark:bg-neutral-950/60 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -1138,7 +1190,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   setIsMobileNavOpen(false);
                   onClose();
                 }}
-                className="w-full py-2 px-3 rounded-lg bg-neutral-900 border border-neutral-700 text-xs font-semibold text-neutral-200 flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-2 px-3 rounded-lg bg-white hover:bg-slate-100 dark:bg-neutral-900 dark:hover:bg-neutral-800 border border-slate-300 dark:border-neutral-700 text-xs font-semibold text-slate-800 dark:text-neutral-200 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5 text-[#E6002B]" />
                 <span>Volver a la Web</span>
@@ -1152,64 +1204,89 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
       <div className="flex-1 flex flex-col lg:flex-row w-full min-w-0">
         
         {/* Left Sidebar Navigation - Desktop Only (Sticky) */}
-        <aside className="hidden lg:flex w-64 xl:w-72 bg-[#060608] border-r border-neutral-800/80 shrink-0 sticky top-[61px] h-[calc(100vh-61px)] flex-col">
+        <aside className="hidden lg:flex w-64 xl:w-72 bg-white dark:bg-[#060608] border-r border-slate-200 dark:border-neutral-800/80 shrink-0 sticky top-[61px] h-[calc(100vh-61px)] flex-col">
           {/* Search Filter */}
-          <div className="p-3 border-b border-neutral-800/60 shrink-0">
+          <div className="p-3 border-b border-slate-200 dark:border-neutral-800/60 shrink-0">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-slate-400 dark:text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Buscar sección o campo..."
+                placeholder="Buscar sección..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full bg-neutral-900 border border-neutral-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-[#E6002B]"
+                className="w-full bg-slate-50 dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#E6002B]"
               />
             </div>
           </div>
 
-          {/* Tabs List */}
-          <div className="p-2 overflow-y-auto flex-1 space-y-1">
-            {filteredTabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    playUiClick();
-                    setActiveTab(tab.id);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className={`w-full px-3 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-[#E6002B] text-white shadow-md shadow-[#E6002B]/25'
-                      : 'text-neutral-400 hover:text-white hover:bg-neutral-900/80'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-[#E6002B]'}`} />
-                    <span className="truncate">{tab.label}</span>
+          {/* Grouped Tabs List */}
+          <div className="p-2 overflow-y-auto flex-1 space-y-3">
+            {groupedCategories.length === 0 ? (
+              <div className="px-3 py-6 text-center text-xs text-slate-500 dark:text-neutral-500">
+                No se encontraron secciones para "{searchTerm}".
+              </div>
+            ) : (
+              groupedCategories.map((cat) => (
+                <div key={cat} className="space-y-1">
+                  <div className="px-3 pt-1 text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-neutral-500 font-bold">
+                    {cat}
                   </div>
-                  {isActive && <ChevronRight className="w-3.5 h-3.5 text-white/80 shrink-0" />}
-                </button>
-              );
-            })}
+                  {filteredTabs
+                    .filter((t) => t.category === cat)
+                    .map((tab) => {
+                      const Icon = tab.icon;
+                      const isActive = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => {
+                            playUiClick();
+                            setActiveTab(tab.id);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className={`w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between transition-all cursor-pointer ${
+                            isActive
+                              ? 'bg-[#E6002B] text-white shadow-md shadow-[#E6002B]/25'
+                              : 'text-slate-600 dark:text-neutral-400 hover:text-slate-950 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-neutral-900/80'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-slate-900 dark:text-white' : 'text-[#E6002B]'}`} />
+                            <span className="truncate">{tab.label}</span>
+                          </div>
+                          {tab.badge ? (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold tabular-nums shrink-0 ${
+                                isActive ? 'bg-white/20 text-white' : 'bg-[#E6002B] text-white'
+                              }`}
+                            >
+                              {tab.badge}
+                            </span>
+                          ) : isActive ? (
+                            <ChevronRight className="w-3.5 h-3.5 text-white/80 shrink-0" />
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                </div>
+              ))
+            )}
           </div>
 
-          {/* Quick Sucursales Preview Pill in Sidebar */}
+          {/* Quick Sucursales Preview Footer in Sidebar */}
           {(() => {
             const activeBranches = branchesList.filter((b) => b.active);
             const shown = activeBranches.length > 0 ? activeBranches : branchesList;
             return (
-              <div className="p-3 border-t border-neutral-800/80 bg-neutral-950/60 text-[11px] font-mono shrink-0">
-                <div className="flex items-center gap-1.5 text-neutral-400 mb-1">
+              <div className="p-3 border-t border-slate-200 dark:border-neutral-800/80 bg-slate-50 dark:bg-neutral-950/60 text-[11px] font-mono shrink-0">
+                <div className="flex items-center gap-1.5 text-slate-600 dark:text-neutral-400 mb-1">
                   <MapPin className="w-3.5 h-3.5 text-[#E6002B] shrink-0" />
-                  <span className="text-white font-bold truncate">
+                  <span className="text-slate-900 dark:text-white font-bold truncate">
                     {activeBranches.length} {activeBranches.length === 1 ? 'Sucursal Activa' : 'Sucursales Activas'}
                   </span>
                 </div>
-                <span className="text-neutral-500 text-[10px] block truncate">
+                <span className="text-slate-500 dark:text-neutral-500 text-[10px] block truncate">
                   {shown.map((b) => b.zone).join(' · ') || 'Sin sedes'}
                 </span>
               </div>
@@ -1218,23 +1295,244 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
         </aside>
 
         {/* Right Main Content Pane - Native Window Scroll */}
-        <main className="flex-1 min-w-0 w-full p-4 sm:p-6 lg:p-8 bg-[#0B0B0E] space-y-6 overflow-x-hidden">
+        <main className="flex-1 min-w-0 w-full p-4 sm:p-6 lg:p-8 bg-slate-50 dark:bg-[#0B0B0E] space-y-6 overflow-x-hidden">
+
+            {/* TAB 0: INICIO RÁPIDO / CENTRO DE CONTROL */}
+            {activeTab === 'overview' && (
+              <div className="space-y-6 max-w-5xl">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-neutral-800">
+                  <div>
+                    <h4 className="text-xl sm:text-2xl font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
+                      <LayoutDashboard className="w-5 h-5 text-[#E6002B]" />
+                      <span>Centro de Control · Inicio Rápido</span>
+                    </h4>
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 mt-1">
+                      Todos los cambios que hagas aquí se guardan y publican automáticamente en vivo en tu página web.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiClick();
+                      onClose();
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 dark:bg-neutral-900 dark:hover:bg-neutral-800 border border-slate-200 dark:border-neutral-800 text-xs font-semibold text-slate-800 dark:text-neutral-200 flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <span>Ver Sitio en Vivo</span>
+                    <ExternalLink className="w-3.5 h-3.5 text-[#E6002B]" />
+                  </button>
+                </div>
+
+                {/* 4 Clickable KPI Summary Cards */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiClick();
+                      setActiveTab('leads');
+                    }}
+                    className="text-left p-4 rounded-2xl bg-white dark:bg-neutral-900/70 border border-slate-200 dark:border-neutral-800 hover:border-[#E6002B] transition-all shadow-xs dark:shadow-none cursor-pointer group"
+                  >
+                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-neutral-400">
+                      <span>Inscritos / Leads</span>
+                      <GraduationCap className="w-4 h-4 text-[#E6002B]" />
+                    </div>
+                    <p className="text-2xl sm:text-3xl font-black font-display tabular-nums text-slate-900 dark:text-white mt-2">
+                      {leads.length}
+                    </p>
+                    <p className="text-[11px] font-medium text-slate-500 dark:text-neutral-400 mt-1">
+                      {newLeadsCount > 0 ? (
+                        <span className="text-[#E6002B] font-bold">{newLeadsCount} sin contactar</span>
+                      ) : (
+                        'Todos atendidos'
+                      )}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiClick();
+                      setActiveTab('players');
+                    }}
+                    className="text-left p-4 rounded-2xl bg-white dark:bg-neutral-900/70 border border-slate-200 dark:border-neutral-800 hover:border-[#E6002B] transition-all shadow-xs dark:shadow-none cursor-pointer group"
+                  >
+                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-neutral-400">
+                      <span>Plantel & Fichas</span>
+                      <Users className="w-4 h-4 text-[#E6002B]" />
+                    </div>
+                    <p className="text-2xl sm:text-3xl font-black font-display tabular-nums text-slate-900 dark:text-white mt-2">
+                      {players.length}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-1">
+                      Editar fotos y dorsales →
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiClick();
+                      setActiveTab('store');
+                    }}
+                    className="text-left p-4 rounded-2xl bg-white dark:bg-neutral-900/70 border border-slate-200 dark:border-neutral-800 hover:border-[#E6002B] transition-all shadow-xs dark:shadow-none cursor-pointer group"
+                  >
+                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-neutral-400">
+                      <span>Tienda Oficial</span>
+                      <ShoppingBag className="w-4 h-4 text-[#E6002B]" />
+                    </div>
+                    <p className="text-2xl sm:text-3xl font-black font-display tabular-nums text-slate-900 dark:text-white mt-2">
+                      {products.length}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-1">
+                      Gestionar precios y stock →
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiClick();
+                      setActiveTab('location');
+                    }}
+                    className="text-left p-4 rounded-2xl bg-white dark:bg-neutral-900/70 border border-slate-200 dark:border-neutral-800 hover:border-[#E6002B] transition-all shadow-xs dark:shadow-none cursor-pointer group"
+                  >
+                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-neutral-400">
+                      <span>Sedes Activas</span>
+                      <MapPin className="w-4 h-4 text-[#E6002B]" />
+                    </div>
+                    <p className="text-2xl sm:text-3xl font-black font-display tabular-nums text-slate-900 dark:text-white mt-2">
+                      {branchesList.filter((b) => b.active).length}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-1 truncate">
+                      {branchesList.filter((b) => b.active).map((b) => b.zone).join(' · ') || 'Configurar'}
+                    </p>
+                  </button>
+                </div>
+
+                {/* Quick 1-Click Everyday Actions */}
+                <div className="space-y-3">
+                  <h5 className="text-xs font-mono uppercase tracking-wider font-bold text-slate-500 dark:text-neutral-400">
+                    ¿Qué deseas hacer hoy? (Accesos Directos)
+                  </h5>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {[
+                      {
+                        title: 'Actualizar Partido en Vivo',
+                        desc: `${liveMatch.opponent} (${liveMatch.scoreHome ?? 0} - ${liveMatch.scoreAway ?? 0})`,
+                        icon: Radio,
+                        action: () => setActiveTab('match'),
+                      },
+                      {
+                        title: 'Agregar Jugador o Foto',
+                        desc: 'Sube foto desde celular o PC con recorte automático',
+                        icon: Users,
+                        action: () => {
+                          setActiveTab('players');
+                          setIsAddingPlayer(true);
+                        },
+                      },
+                      {
+                        title: 'Subir Producto a la Tienda',
+                        desc: 'Poleras, deportivos, chalinas y precios en Bs.',
+                        icon: ShoppingBag,
+                        action: () => {
+                          setActiveTab('store');
+                          setIsAddingProduct(true);
+                        },
+                      },
+                      {
+                        title: 'Publicar Noticia o Comunicado',
+                        desc: `${news.length} artículos publicados en el sitio`,
+                        icon: FileText,
+                        action: () => {
+                          setActiveTab('news');
+                          setIsAddingNews(true);
+                        },
+                      },
+                      {
+                        title: 'Enviar Alerta Push a Familias',
+                        desc: 'Notifica cambios de cancha, horarios o partidos',
+                        icon: Bell,
+                        action: () => setActiveTab('alerts'),
+                      },
+                      {
+                        title: 'Cambiar Cuota Mensual',
+                        desc: `Cuota actual: ${content.memberships?.[0]?.monthly ?? 300} Bs./mes`,
+                        icon: CreditCard,
+                        action: () => setActiveTab('memberships'),
+                      },
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.title}
+                          type="button"
+                          onClick={() => {
+                            playUiClick();
+                            item.action();
+                          }}
+                          className="p-4 rounded-2xl bg-white dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 hover:border-[#E6002B] text-left flex items-start gap-3 transition-all shadow-xs dark:shadow-none cursor-pointer group"
+                        >
+                          <div className="w-9 h-9 rounded-xl bg-red-50 dark:bg-[#E6002B]/15 border border-red-100 dark:border-[#E6002B]/30 flex items-center justify-center shrink-0 group-hover:bg-[#E6002B] transition-colors">
+                            <Icon className="w-4 h-4 text-[#E6002B] group-hover:text-white transition-colors" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                              {item.title}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5 line-clamp-2">
+                              {item.desc}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Quick 3-Step Guide */}
+                <div className="p-5 rounded-2xl bg-white dark:bg-neutral-900/50 border border-slate-200 dark:border-neutral-800 grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-mono font-bold text-[#E6002B]">01 · AUTO-GUARDADO</span>
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">Sin botón de guardar perdido</p>
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 leading-relaxed">
+                      Cada texto, precio o foto se sincroniza solo con Firebase en segundos y todos los visitantes lo ven al instante.
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-mono font-bold text-[#E6002B]">02 · MODO CLARO / OSCURO</span>
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">Trabaja cómodo de día o noche</p>
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 leading-relaxed">
+                      Usa el botón superior de sol/luna para cambiar tanto este menú administrador como la página pública.
+                    </p>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-mono font-bold text-[#E6002B]">03 · EDICIÓN SEGURA</span>
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">Confirmación antes de borrar</p>
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 leading-relaxed">
+                      Siempre te pediremos confirmación antes de eliminar jugadores, productos, noticias, sedes o prospectos.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* TAB 1: HERO & PORTADA */}
             {activeTab === 'hero' && (
               <div className="space-y-6 max-w-4xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800">
                   <div>
-                    <h4 className="text-lg font-bold font-display text-white">
+                    <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">
                       1. Titular Principal & Palabras Clave
                     </h4>
-                    <p className="text-xs text-neutral-400">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400">
                       Edita las 4 palabras de impacto del titular y la narrativa de presentación.
                     </p>
                   </div>
                   <button
                     onClick={() => scrollToSection('home')}
-                    className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
                   >
                     <span>Ver en la página</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -1242,10 +1540,10 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 </div>
 
                 {/* 4 Headline Words */}
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-neutral-900/60 p-4 rounded-xl border border-neutral-800">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-white dark:bg-neutral-900/60 p-4 rounded-xl border border-slate-200 dark:border-neutral-800">
                   {content.hero.headline.map((word, idx) => (
                     <div key={idx}>
-                      <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                      <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                         Palabra {idx + 1}
                       </label>
                       <input
@@ -1256,7 +1554,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           updated[idx] = e.target.value;
                           updateHero({ headline: updated });
                         }}
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-sm font-bold text-white uppercase focus:border-[#E6002B]"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-sm font-bold text-slate-900 dark:text-white uppercase focus:border-[#E6002B]"
                       />
                     </div>
                   ))}
@@ -1264,7 +1562,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                 {/* Lede & CTA */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="bg-neutral-900/60 p-4 rounded-xl border border-neutral-800 space-y-2">
+                  <div className="bg-white dark:bg-neutral-900/60 p-4 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-2">
                     <label className="text-xs font-mono uppercase text-[#E6002B] font-bold block">
                       Texto Narrativo (Lede)
                     </label>
@@ -1272,24 +1570,24 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       rows={3}
                       value={content.hero.lede}
                       onChange={(e) => updateHero({ lede: e.target.value })}
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-3 text-xs text-white focus:border-[#E6002B] resize-none"
+                      className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg p-3 text-xs text-slate-900 dark:text-white focus:border-[#E6002B] resize-none"
                     />
                   </div>
 
-                  <div className="bg-neutral-900/60 p-4 rounded-xl border border-neutral-800 space-y-3">
+                  <div className="bg-white dark:bg-neutral-900/60 p-4 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3">
                     <div>
-                      <label className="text-xs font-mono uppercase text-neutral-300 font-bold block mb-1">
+                      <label className="text-xs font-mono uppercase text-slate-700 dark:text-neutral-300 font-bold block mb-1">
                         Texto del Botón Principal
                       </label>
                       <input
                         type="text"
                         value={content.hero.cta}
                         onChange={(e) => updateHero({ cta: e.target.value })}
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:border-[#E6002B]"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:border-[#E6002B]"
                       />
                     </div>
                     <div>
-                      <label className="text-xs font-mono uppercase text-neutral-300 font-bold block mb-1">
+                      <label className="text-xs font-mono uppercase text-slate-700 dark:text-neutral-300 font-bold block mb-1">
                         Insignia de Club (3 Palabras)
                       </label>
                       <div className="grid grid-cols-3 gap-2">
@@ -1303,7 +1601,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               newBadge[bIdx] = e.target.value;
                               updateHero({ badge: newBadge });
                             }}
-                            className="bg-neutral-950 border border-neutral-700 rounded-lg px-2 py-1.5 text-xs text-white text-center"
+                            className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white text-center"
                           />
                         ))}
                       </div>
@@ -1312,67 +1610,67 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 </div>
 
                 {/* Hero Metrics Strip */}
-                <div className="bg-neutral-900/60 p-4 rounded-xl border border-neutral-800 space-y-3">
+                <div className="bg-white dark:bg-neutral-900/60 p-4 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3">
                   <h5 className="text-xs font-mono uppercase text-[#E6002B] font-bold">
                     Estadísticas Destacadas de Portada
                   </h5>
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <div>
-                      <label className="text-[10px] text-neutral-400 block mb-1">Jugadores Activos</label>
+                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1">Jugadores Activos</label>
                       <input
                         type="text"
                         value={content.hero.learners.value}
                         onChange={(e) =>
                           updateHero({ learners: { ...content.hero.learners, value: e.target.value } })
                         }
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-white font-bold"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white font-bold"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-neutral-400 block mb-1">Partidos Jugados</label>
+                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1">Partidos Jugados</label>
                       <input
                         type="text"
                         value={content.hero.sessions.value}
                         onChange={(e) =>
                           updateHero({ sessions: { ...content.hero.sessions, value: e.target.value } })
                         }
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-white font-bold"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white font-bold"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-neutral-400 block mb-1">Títulos Regionales</label>
+                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1">Títulos Regionales</label>
                       <input
                         type="text"
                         value={content.hero.dataPoints.value}
                         onChange={(e) =>
                           updateHero({ dataPoints: { ...content.hero.dataPoints, value: e.target.value } })
                         }
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-[#E6002B] font-bold"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-[#E6002B] font-bold"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-neutral-400 block mb-1">% Victorias</label>
+                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1">% Victorias</label>
                       <input
                         type="text"
                         value={content.hero.avgScore.value}
                         onChange={(e) =>
                           updateHero({ avgScore: { ...content.hero.avgScore, value: e.target.value } })
                         }
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-emerald-400 font-bold"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-400 font-bold"
                       />
                     </div>
                   </div>
                 </div>
 
                 {/* HERO PLAYERS (3D FIGURES & CAROUSEL) */}
-                <div className="space-y-4 pt-4 border-t border-neutral-800">
+                <div className="space-y-4 pt-4 border-t border-slate-200 dark:border-neutral-800">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <h4 className="text-lg font-bold font-display text-white flex items-center gap-2">
+                      <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
                         <Sparkles className="w-5 h-5 text-[#E6002B]" />
                         <span>2. Figuras 3D del Hero / Portada ({(content.heroPlayers || []).length})</span>
                       </h4>
-                      <p className="text-xs text-neutral-400">
+                      <p className="text-xs text-slate-600 dark:text-neutral-400">
                         Gestiona los futbolistas del primer plantel con silueta en aumento 3D continuo.
                       </p>
                     </div>
@@ -1387,11 +1685,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   </div>
 
                   {/* Informational Guidance Alert for Transparent PNGs */}
-                  <div className="p-3.5 bg-neutral-900/80 border border-neutral-800 rounded-xl text-xs text-neutral-300 flex items-start gap-3">
+                  <div className="p-3.5 bg-white dark:bg-neutral-900/80 border border-slate-200 dark:border-neutral-800 rounded-xl text-xs text-slate-700 dark:text-neutral-300 flex items-start gap-3">
                     <span className="text-lg">💡</span>
                     <div className="space-y-1">
-                      <span className="font-bold text-white block">Regla para imágenes PNG sin fondo:</span>
-                      <p className="text-neutral-400 text-[11px] leading-relaxed">
+                      <span className="font-bold text-slate-900 dark:text-white block">Regla para imágenes PNG sin fondo:</span>
+                      <p className="text-slate-600 dark:text-neutral-400 text-[11px] leading-relaxed">
                         Sube imágenes en formato <strong>PNG con fondo transparente (recortadas)</strong>. El sistema 3D de la portada las proyecta directamente sobre la atmósfera del estadio y los halos rojinegros <strong>sin ningún fondo blanco ni recuadros</strong>.
                       </p>
                     </div>
@@ -1399,76 +1697,76 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                   {/* Add New Hero Player Form */}
                   {isAddingHeroPlayer && (
-                    <form onSubmit={handleAddHeroPlayer} className="p-5 bg-neutral-900/90 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
-                      <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                    <form onSubmit={handleAddHeroPlayer} className="p-5 bg-white dark:bg-neutral-900/90 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
+                      <h5 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                         <Plus className="w-4 h-4 text-[#E6002B]" />
                         <span>Nueva Figura para el Hero 3D</span>
                       </h5>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">Nombre Completo</label>
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Nombre Completo</label>
                           <input
                             type="text"
                             required
                             placeholder="Ej: Marcelo Martins"
                             value={newHeroName}
                             onChange={(e) => setNewHeroName(e.target.value)}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-white font-bold"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white font-bold"
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">Apodo / Sobrenombre</label>
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Apodo / Sobrenombre</label>
                           <input
                             type="text"
                             placeholder="Ej: El Matador"
                             value={newHeroNickname}
                             onChange={(e) => setNewHeroNickname(e.target.value)}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white"
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">Dorsal</label>
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Dorsal</label>
                           <input
                             type="number"
                             required
                             value={newHeroNumber}
                             onChange={(e) => setNewHeroNumber(Number(e.target.value))}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-white font-mono"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white font-mono"
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">Posición</label>
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Posición</label>
                           <input
                             type="text"
                             value={newHeroPosition}
                             onChange={(e) => setNewHeroPosition(e.target.value)}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white"
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">Rol / Especialidad</label>
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Rol / Especialidad</label>
                           <input
                             type="text"
                             value={newHeroRole}
                             onChange={(e) => setNewHeroRole(e.target.value)}
                             placeholder="Ej: Goleador Histórico"
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white"
                           />
                         </div>
                         <div>
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">Categoría</label>
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Categoría</label>
                           <input
                             type="text"
                             value={newHeroCategory}
                             onChange={(e) => setNewHeroCategory(e.target.value)}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-white"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white"
                           />
                         </div>
                       </div>
 
                       {/* Image Upload / URL Input */}
-                      <div className="space-y-2 pt-2 border-t border-neutral-800">
-                        <label className="text-[10px] font-mono uppercase text-neutral-400 block">
+                      <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-neutral-800">
+                        <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block">
                           Imagen PNG Sin Fondo (Recortada)
                         </label>
                         <div className="flex flex-col sm:flex-row items-center gap-3">
@@ -1477,9 +1775,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             placeholder="https://... o sube un archivo PNG"
                             value={newHeroImage}
                             onChange={(e) => setNewHeroImage(e.target.value)}
-                            className="flex-1 w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                            className="flex-1 w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                           />
-                          <label className="px-3.5 py-2 bg-neutral-800 hover:bg-neutral-700 text-white rounded-lg text-xs font-mono font-bold flex items-center gap-2 cursor-pointer shrink-0 transition-colors border border-neutral-700">
+                          <label className="px-3.5 py-2 bg-slate-100 dark:bg-neutral-800 hover:bg-slate-100 dark:hover:bg-neutral-700 text-slate-900 dark:text-white rounded-lg text-xs font-mono font-bold flex items-center gap-2 cursor-pointer shrink-0 transition-colors border border-slate-300 dark:border-neutral-700">
                             <Upload className="w-3.5 h-3.5 text-[#E6002B]" />
                             <span>Subir Archivo PNG</span>
                             <input
@@ -1491,11 +1789,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           </label>
                         </div>
                         {newHeroImage && (
-                          <div className="mt-2 flex items-center gap-3 p-2 bg-neutral-950 rounded-lg border border-neutral-800">
+                          <div className="mt-2 flex items-center gap-3 p-2 bg-slate-50 dark:bg-neutral-950 rounded-lg border border-slate-200 dark:border-neutral-800">
                             <div className="w-16 h-16 rounded bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:8px_8px] flex items-center justify-center p-1 overflow-hidden">
                               <img src={newHeroImage} alt="Preview" className="w-full h-full object-contain filter drop-shadow-md" />
                             </div>
-                            <span className="text-xs text-emerald-400 font-mono">✓ Previsualización del recorte transparente</span>
+                            <span className="text-xs text-emerald-700 dark:text-emerald-400 font-mono">✓ Previsualización del recorte transparente</span>
                           </div>
                         )}
                       </div>
@@ -1515,11 +1813,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     {(content.heroPlayers || []).map((hp) => (
                       <div
                         key={hp.id}
-                        className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3 hover:border-neutral-700 transition-colors"
+                        className="p-4 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3 hover:border-slate-400 dark:hover:border-neutral-700 transition-colors"
                       >
                         <div className="flex items-start gap-3">
                           {/* Miniature Cutout Display with transparent grid indicator */}
-                          <div className="w-16 h-20 rounded-lg bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:8px_8px] border border-neutral-800 flex items-center justify-center overflow-hidden shrink-0 relative group">
+                          <div className="w-16 h-20 rounded-lg bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:8px_8px] border border-slate-200 dark:border-neutral-800 flex items-center justify-center overflow-hidden shrink-0 relative group">
                             {hp.image ? (
                               <img
                                 src={hp.image}
@@ -1547,7 +1845,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           <div className="flex-1 space-y-1.5 min-w-0">
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                                <span className="w-6 h-6 rounded bg-[#E6002B]/20 text-[#E6002B] text-xs font-black font-mono flex items-center justify-center shrink-0">
+                                <span className="w-6 h-6 rounded bg-red-50 dark:bg-[#E6002B]/20 text-[#E6002B] text-xs font-black font-mono flex items-center justify-center shrink-0">
                                   #{hp.number}
                                 </span>
                                 <input
@@ -1559,13 +1857,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                     );
                                     updateHeroPlayers(updated);
                                   }}
-                                  className="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-0.5 text-xs font-bold text-white"
+                                  className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded px-2 py-0.5 text-xs font-bold text-slate-900 dark:text-white"
                                 />
                               </div>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteHeroPlayer(hp.id)}
-                                className="w-7 h-7 rounded bg-red-950/40 hover:bg-red-900/60 border border-red-900/60 text-red-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                className="w-7 h-7 rounded bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:text-slate-950 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
                                 title="Eliminar del Hero"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1583,7 +1881,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                   );
                                   updateHeroPlayers(updated);
                                 }}
-                                className="bg-neutral-950 border border-neutral-800 rounded px-2 py-0.5 text-[11px] text-neutral-300 font-mono"
+                                className="bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-0.5 text-[11px] text-slate-700 dark:text-neutral-300 font-mono"
                               />
                               <input
                                 type="number"
@@ -1595,7 +1893,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                   );
                                   updateHeroPlayers(updated);
                                 }}
-                                className="bg-neutral-950 border border-neutral-800 rounded px-2 py-0.5 text-[11px] text-white font-mono"
+                                className="bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-0.5 text-[11px] text-slate-900 dark:text-white font-mono"
                               />
                             </div>
 
@@ -1609,14 +1907,14 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 );
                                 updateHeroPlayers(updated);
                               }}
-                              className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-0.5 text-[11px] text-[#E6002B]"
+                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-0.5 text-[11px] text-[#E6002B]"
                             />
                           </div>
                         </div>
 
                         {/* Image URL input with direct change */}
-                        <div className="pt-2 border-t border-neutral-800/80 flex items-center gap-2">
-                          <label className="text-[9px] font-mono text-neutral-500 uppercase shrink-0">PNG URL:</label>
+                        <div className="pt-2 border-t border-slate-200 dark:border-neutral-800/80 flex items-center gap-2">
+                          <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 uppercase shrink-0">PNG URL:</label>
                           <input
                             type="text"
                             value={hp.image}
@@ -1626,9 +1924,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               updateHeroPlayers(updated);
                             }}
-                            className="flex-1 bg-neutral-950 border border-neutral-800 rounded px-2 py-0.5 text-[10px] text-neutral-400 font-mono"
+                            className="flex-1 bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-0.5 text-[10px] text-slate-600 dark:text-neutral-400 font-mono"
                           />
-                          <label className="px-2 py-0.5 bg-neutral-800 hover:bg-neutral-700 text-white rounded text-[10px] font-mono cursor-pointer shrink-0 transition-colors">
+                          <label className="px-2 py-0.5 bg-slate-100 dark:bg-neutral-800 hover:bg-slate-100 dark:hover:bg-neutral-700 text-slate-900 dark:text-white rounded text-[10px] font-mono cursor-pointer shrink-0 transition-colors">
                             <span>Subir</span>
                             <input
                               type="file"
@@ -1656,13 +1954,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB 2: SUCURSALES / SEDES & HORARIOS (ADMIN & MARKETING) */}
             {activeTab === 'location' && (
               <div className="space-y-6 max-w-5xl">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-neutral-800 gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 dark:border-neutral-800 gap-4">
                   <div>
-                    <h4 className="text-xl font-bold font-display text-white flex items-center gap-2">
+                    <h4 className="text-xl font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
                       <MapPin className="w-5 h-5 text-[#E6002B]" />
                       <span>Sucursales, Sedes & Horarios ({branchesList.length})</span>
                     </h4>
-                    <p className="text-xs text-neutral-400 mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5">
                       Tanto Administración como Marketing pueden crear nuevas sucursales, editar horarios, pausar o actualizar sedes en tiempo real (Alto Obrajes, Achumani, Litoral y futuras sedes).
                     </p>
                   </div>
@@ -1670,7 +1968,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     <button
                       type="button"
                       onClick={() => scrollToSection('contacto')}
-                      className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800 cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800 cursor-pointer"
                     >
                       <span>Ver en la página</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -1691,15 +1989,15 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                 {/* Collapsible Form to Create a New Branch */}
                 {isAddingBranch && (
-                  <form onSubmit={handleAddBranch} className="p-5 bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
-                    <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                  <form onSubmit={handleAddBranch} className="p-5 bg-white dark:bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
+                    <h5 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Plus className="w-4 h-4 text-[#E6002B]" />
                       <span>Crear Nueva Sucursal / Sede</span>
                     </h5>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                           Nombre de la Sucursal *
                         </label>
                         <input
@@ -1708,12 +2006,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           placeholder="Ej: Sede Sopocachi / Sede Alto Obrajes"
                           value={newBranchName}
                           onChange={(e) => setNewBranchName(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-bold"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-bold"
                         />
                       </div>
 
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                           Zona / Barrio *
                         </label>
                         <input
@@ -1722,12 +2020,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           placeholder="Ej: Alto Obrajes / Achumani / Miraflores"
                           value={newBranchZone}
                           onChange={(e) => setNewBranchZone(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         />
                       </div>
 
                       <div className="sm:col-span-2">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                           Dirección o Cancha
                         </label>
                         <input
@@ -1735,12 +2033,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           placeholder="Ej: Cancha Polifuncional Alto Obrajes, Sector A, La Paz"
                           value={newBranchAddress}
                           onChange={(e) => setNewBranchAddress(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         />
                       </div>
 
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                           Etiqueta de Estado (Badge)
                         </label>
                         <input
@@ -1748,12 +2046,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           placeholder="Ej: Nueva · Inicia Miércoles"
                           value={newBranchStatusBadge}
                           onChange={(e) => setNewBranchStatusBadge(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-[#E6002B] font-mono font-bold"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-[#E6002B] font-mono font-bold"
                         />
                       </div>
 
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                           Nota de Inicio / Días
                         </label>
                         <input
@@ -1761,36 +2059,36 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           placeholder="Ej: ¡Iniciamos desde el miércoles!"
                           value={newBranchDaysNote}
                           onChange={(e) => setNewBranchDaysNote(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-emerald-400 font-semibold"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400 font-semibold"
                         />
                       </div>
 
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                           Horario Grupo 1 (Sub 7 a Sub 13)
                         </label>
                         <input
                           type="text"
                           value={newBranchSchedule1}
                           onChange={(e) => setNewBranchSchedule1(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                         />
                       </div>
 
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                           Horario Grupo 2 (Sub 15 a Sub 19)
                         </label>
                         <input
                           type="text"
                           value={newBranchSchedule2}
                           onChange={(e) => setNewBranchSchedule2(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                         />
                       </div>
 
                       <div className="sm:col-span-2">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                           Enlace de Google Maps (opcional — se genera automáticamente si queda vacío)
                         </label>
                         <input
@@ -1798,7 +2096,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           placeholder="https://www.google.com/maps/..."
                           value={newBranchMapsUrl}
                           onChange={(e) => setNewBranchMapsUrl(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-cyan-400 font-mono"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-cyan-700 dark:text-cyan-400 font-mono"
                         />
                       </div>
 
@@ -1810,7 +2108,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           onChange={(e) => setNewBranchActive(e.target.checked)}
                           className="w-4 h-4 rounded text-[#E6002B] cursor-pointer"
                         />
-                        <label htmlFor="new-branch-active" className="text-xs text-neutral-300 cursor-pointer">
+                        <label htmlFor="new-branch-active" className="text-xs text-slate-700 dark:text-neutral-300 cursor-pointer">
                           Sucursal activa y visible al público inmediatamente
                         </label>
                       </div>
@@ -1833,24 +2131,24 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       key={branch.id}
                       className={`p-5 rounded-2xl border space-y-4 transition-colors ${
                         branch.active
-                          ? 'bg-neutral-900/60 border-neutral-800 hover:border-neutral-700'
-                          : 'bg-neutral-950/60 border-neutral-800/50 opacity-75'
+                          ? 'bg-white dark:bg-neutral-900/60 border-slate-200 dark:border-neutral-800 hover:border-slate-400 dark:hover:border-neutral-700'
+                          : 'bg-slate-50 dark:bg-neutral-950/60 border-slate-200 dark:border-neutral-800/50 opacity-75'
                       }`}
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800/80">
+                      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800/80">
                         <div className="flex flex-wrap items-center gap-2 min-w-0">
                           <span className="text-xs font-mono font-bold text-[#E6002B]">#{idx + 1}</span>
-                          <span className="text-sm font-bold text-white truncate">{branch.name}</span>
+                          <span className="text-sm font-bold text-slate-900 dark:text-white truncate">{branch.name}</span>
                           {branch.isPrimary && (
-                            <span className="px-2 py-0.5 rounded bg-[#E6002B]/20 border border-[#E6002B]/40 text-[10px] font-mono font-bold text-[#FF3355] uppercase">
+                            <span className="px-2 py-0.5 rounded bg-red-50 dark:bg-[#E6002B]/20 border border-[#E6002B]/40 text-[10px] font-mono font-bold text-[#E6002B] dark:text-[#FF3355] uppercase">
                               Principal
                             </span>
                           )}
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase border ${
                               branch.active
-                                ? 'bg-emerald-950/70 border-emerald-700/60 text-emerald-400'
-                                : 'bg-neutral-900 border-neutral-700 text-neutral-400'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/70 border-emerald-200 dark:border-emerald-700/60 text-emerald-700 dark:text-emerald-400'
+                                : 'bg-white dark:bg-neutral-900 border-slate-300 dark:border-neutral-700 text-slate-600 dark:text-neutral-400'
                             }`}
                           >
                             {branch.active ? 'Activa' : 'Pausada'}
@@ -1862,7 +2160,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             type="button"
                             disabled={idx === 0}
                             onClick={() => handleMoveBranch(idx, -1)}
-                            className="p-1.5 rounded-lg bg-neutral-950 hover:bg-neutral-800 disabled:opacity-30 border border-neutral-800 text-neutral-300 cursor-pointer"
+                            className="p-1.5 rounded-lg bg-slate-50 dark:bg-neutral-950 hover:bg-slate-100 dark:hover:bg-neutral-800 disabled:opacity-30 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-300 cursor-pointer"
                             title="Subir orden"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
@@ -1871,7 +2169,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             type="button"
                             disabled={idx === branchesList.length - 1}
                             onClick={() => handleMoveBranch(idx, 1)}
-                            className="p-1.5 rounded-lg bg-neutral-950 hover:bg-neutral-800 disabled:opacity-30 border border-neutral-800 text-neutral-300 cursor-pointer"
+                            className="p-1.5 rounded-lg bg-slate-50 dark:bg-neutral-950 hover:bg-slate-100 dark:hover:bg-neutral-800 disabled:opacity-30 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-300 cursor-pointer"
                             title="Bajar orden"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
@@ -1880,7 +2178,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleSetPrimaryBranch(branch.id)}
-                              className="px-2.5 py-1 rounded-lg bg-neutral-950 hover:bg-[#E6002B]/20 border border-neutral-800 hover:border-[#E6002B]/40 text-[11px] font-mono text-neutral-300 hover:text-white cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-neutral-950 hover:bg-[#E6002B]/20 border border-slate-200 dark:border-neutral-800 hover:border-[#E6002B]/40 text-[11px] font-mono text-slate-700 dark:text-neutral-300 hover:text-white cursor-pointer"
                             >
                               Hacer Principal
                             </button>
@@ -1892,8 +2190,8 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             }
                             className={`px-2.5 py-1 rounded-lg text-[11px] font-mono border cursor-pointer ${
                               branch.active
-                                ? 'bg-neutral-950 hover:bg-amber-950/50 border-neutral-800 text-amber-300'
-                                : 'bg-emerald-950/60 hover:bg-emerald-900/60 border-emerald-700 text-emerald-300'
+                                ? 'bg-slate-50 dark:bg-neutral-950 hover:bg-amber-950/50 border-slate-200 dark:border-neutral-800 text-amber-700 dark:text-amber-300'
+                                : 'bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border-emerald-200 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300'
                             }`}
                           >
                             {branch.active ? 'Pausar' : 'Activar'}
@@ -1901,7 +2199,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           <button
                             type="button"
                             onClick={() => handleDeleteBranch(branch.id)}
-                            className="p-1.5 rounded-lg bg-red-950/40 hover:bg-red-900/60 border border-red-900/60 text-red-400 hover:text-white cursor-pointer"
+                            className="p-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:text-slate-950 dark:hover:text-white cursor-pointer"
                             title="Eliminar sucursal"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1911,19 +2209,19 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                             Nombre de la Sucursal
                           </label>
                           <input
                             type="text"
                             value={branch.name}
                             onChange={(e) => handleUpdateBranch(branch.id, { name: e.target.value })}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-bold focus:border-[#E6002B]"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-bold focus:border-[#E6002B]"
                           />
                         </div>
 
                         <div>
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                             Zona / Barrio
                           </label>
                           <input
@@ -1935,24 +2233,24 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 mapQuery: `${e.target.value}, La Paz, Bolivia`,
                               })
                             }
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:border-[#E6002B]"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:border-[#E6002B]"
                           />
                         </div>
 
                         <div className="sm:col-span-2">
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                             Dirección Completa
                           </label>
                           <input
                             type="text"
                             value={branch.address}
                             onChange={(e) => handleUpdateBranch(branch.id, { address: e.target.value })}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:border-[#E6002B]"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:border-[#E6002B]"
                           />
                         </div>
 
                         <div>
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                             Etiqueta / Badge Visible
                           </label>
                           <input
@@ -1960,12 +2258,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             value={branch.statusBadge}
                             onChange={(e) => handleUpdateBranch(branch.id, { statusBadge: e.target.value })}
                             placeholder="Ej: Nueva · Inicia Miércoles"
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-[#FF3355] font-mono font-bold"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-[#E6002B] dark:text-[#FF3355] font-mono font-bold"
                           />
                         </div>
 
                         <div>
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                             Días de Entrenamiento / Nota de Inicio
                           </label>
                           <input
@@ -1973,43 +2271,43 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             value={branch.daysNote}
                             onChange={(e) => handleUpdateBranch(branch.id, { daysNote: e.target.value })}
                             placeholder="Ej: ¡Iniciamos desde el miércoles!"
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-emerald-400 font-semibold"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-emerald-700 dark:text-emerald-400 font-semibold"
                           />
                         </div>
 
                         <div>
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                             Horario Grupo 1 (Sub 7 a Sub 13)
                           </label>
                           <input
                             type="text"
                             value={branch.scheduleGroup1}
                             onChange={(e) => handleUpdateBranch(branch.id, { scheduleGroup1: e.target.value })}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                           />
                         </div>
 
                         <div>
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                             Horario Grupo 2 (Sub 15 a Sub 19)
                           </label>
                           <input
                             type="text"
                             value={branch.scheduleGroup2}
                             onChange={(e) => handleUpdateBranch(branch.id, { scheduleGroup2: e.target.value })}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                           />
                         </div>
 
                         <div className="sm:col-span-2">
-                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                             Enlace Google Maps
                           </label>
                           <input
                             type="url"
                             value={branch.mapsUrl}
                             onChange={(e) => handleUpdateBranch(branch.id, { mapsUrl: e.target.value })}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-cyan-400 font-mono"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-cyan-700 dark:text-cyan-400 font-mono"
                           />
                         </div>
                       </div>
@@ -2018,32 +2316,32 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 </div>
 
                 {/* Global Institutional Contact */}
-                <div className="bg-neutral-900/60 p-5 rounded-xl border border-neutral-800 space-y-4">
-                  <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                <div className="bg-white dark:bg-neutral-900/60 p-5 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-4">
+                  <h5 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                     <Phone className="w-4 h-4 text-[#E6002B]" />
                     <span>Canales Oficiales Globales (WhatsApp y Correo)</span>
                   </h5>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="text-xs font-mono uppercase text-neutral-400 block mb-1">
+                      <label className="text-xs font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                         WhatsApp Oficial (recibe consultas e inscripciones)
                       </label>
                       <input
                         type="text"
                         value={content.clubInfo.whatsapp}
                         onChange={(e) => updateClubInfo({ whatsapp: e.target.value })}
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                       />
                     </div>
                     <div>
-                      <label className="text-xs font-mono uppercase text-neutral-400 block mb-1">
+                      <label className="text-xs font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                         Correo Institucional
                       </label>
                       <input
                         type="email"
                         value={content.clubInfo.email}
                         onChange={(e) => updateClubInfo({ email: e.target.value })}
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                       />
                     </div>
                   </div>
@@ -2063,18 +2361,18 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB 3: CATEGORÍAS & PLANTELES */}
             {activeTab === 'squads' && (
               <div className="space-y-6 max-w-4xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800">
                   <div>
-                    <h4 className="text-lg font-bold font-display text-white">
+                    <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">
                       Planteles y Categorías Formativas ({content.squads.length})
                     </h4>
-                    <p className="text-xs text-neutral-400">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400">
                       Desde Sub-7 hasta Primer Plantel. Edita nombres, minutos de práctica, niveles y descripciones.
                     </p>
                   </div>
                   <button
                     onClick={() => scrollToSection('squads')}
-                    className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
                   >
                     <span>Ver en la página</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -2085,7 +2383,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   {content.squads.map((squad, sIdx) => (
                     <div
                       key={squad.id}
-                      className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3"
+                      className="p-4 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3"
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 flex-1">
@@ -2097,7 +2395,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               updated[sIdx].name = e.target.value;
                               updateSquads(updated);
                             }}
-                            className="bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-sm font-bold text-white max-w-[180px]"
+                            className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-sm font-bold text-slate-900 dark:text-white max-w-[180px]"
                           />
                           <input
                             type="text"
@@ -2108,9 +2406,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               updateSquads(updated);
                             }}
                             placeholder="Nivel (ej: Formativo)"
-                            className="bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-neutral-300 max-w-[140px]"
+                            className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-slate-700 dark:text-neutral-300 max-w-[140px]"
                           />
-                          <div className="flex items-center gap-1 text-xs text-neutral-400">
+                          <div className="flex items-center gap-1 text-xs text-slate-600 dark:text-neutral-400">
                             <input
                               type="number"
                               value={squad.minutes}
@@ -2119,7 +2417,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 updated[sIdx].minutes = Number(e.target.value);
                                 updateSquads(updated);
                               }}
-                              className="w-16 bg-neutral-950 border border-neutral-700 rounded-lg px-2 py-1.5 text-xs text-white text-center"
+                              className="w-16 bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white text-center"
                             />
                             <span>min/sesión</span>
                           </div>
@@ -2132,7 +2430,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             updateSquads(updated);
                             triggerSaveNotification('Categoría eliminada');
                           }}
-                          className="p-1.5 text-neutral-500 hover:text-red-400 transition-colors"
+                          className="p-1.5 text-slate-500 dark:text-neutral-500 hover:text-red-800 dark:hover:text-red-400 transition-colors"
                           title="Eliminar Categoría"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -2149,7 +2447,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             updateSquads(updated);
                           }}
                           placeholder="Descripción formativa de la categoría..."
-                          className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-2 text-xs text-neutral-300"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-xs text-slate-700 dark:text-neutral-300"
                         />
                       </div>
                     </div>
@@ -2170,7 +2468,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     updateSquads([...content.squads, newSquad]);
                     triggerSaveNotification('Nueva categoría añadida');
                   }}
-                  className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-xs font-mono text-white rounded-xl flex items-center gap-2 cursor-pointer"
+                  className="px-4 py-2 bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-300 dark:border-neutral-700 text-xs font-mono text-slate-900 dark:text-white rounded-xl flex items-center gap-2 cursor-pointer"
                 >
                   <Plus className="w-4 h-4 text-[#E6002B]" />
                   <span>Añadir Otra Categoría</span>
@@ -2181,37 +2479,37 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB 4: MATCH CENTER EN VIVO */}
             {activeTab === 'match' && (
               <div className="space-y-6 max-w-4xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800">
                   <div>
-                    <h4 className="text-lg font-bold font-display text-white">
+                    <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">
                       Match Center: Marcador & Incidencias en Vivo
                     </h4>
-                    <p className="text-xs text-neutral-400">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400">
                       Controla el resultado en directo, el minuto de juego y publica goles en tiempo real.
                     </p>
                   </div>
                   <button
                     onClick={() => scrollToSection('match-center')}
-                    className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
                   >
                     <span>Ver en la página</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
-                <div className="p-5 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-4">
+                <div className="p-5 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-4">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
                     {/* Home Score */}
-                    <div className="bg-neutral-950 p-4 rounded-xl border border-neutral-800 text-center">
-                      <span className="text-xs text-neutral-400 block mb-1 font-mono">Goles Club MC (Local)</span>
+                    <div className="bg-slate-50 dark:bg-neutral-950 p-4 rounded-xl border border-slate-200 dark:border-neutral-800 text-center">
+                      <span className="text-xs text-slate-600 dark:text-neutral-400 block mb-1 font-mono">Goles Club MC (Local)</span>
                       <div className="flex items-center justify-center gap-3">
                         <button
                           onClick={() => handleScoreChange('home', -1)}
-                          className="w-8 h-8 rounded bg-neutral-900 text-white hover:bg-neutral-800 text-lg font-bold cursor-pointer"
+                          className="w-8 h-8 rounded bg-white dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 text-lg font-bold cursor-pointer"
                         >
                           -
                         </button>
-                        <span className="text-4xl font-black font-mono text-white">
+                        <span className="text-4xl font-black font-mono text-slate-900 dark:text-white">
                           {liveMatch.scoreHome || 0}
                         </span>
                         <button
@@ -2224,8 +2522,8 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     </div>
 
                     {/* Minute & Status */}
-                    <div className="bg-neutral-950 p-4 rounded-xl border border-neutral-800 text-center space-y-2">
-                      <span className="text-xs text-neutral-400 block font-mono">Minuto de Juego</span>
+                    <div className="bg-slate-50 dark:bg-neutral-950 p-4 rounded-xl border border-slate-200 dark:border-neutral-800 text-center space-y-2">
+                      <span className="text-xs text-slate-600 dark:text-neutral-400 block font-mono">Minuto de Juego</span>
                       <div className="flex items-center justify-center gap-2">
                         <input
                           type="number"
@@ -2235,9 +2533,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           onChange={(e) =>
                             onUpdateLiveMatch({ ...liveMatch, currentMinute: Number(e.target.value) })
                           }
-                          className="w-20 bg-neutral-900 border border-neutral-700 text-white font-mono font-bold text-center text-xl rounded-lg py-1 focus:border-[#E6002B]"
+                          className="w-20 bg-white dark:bg-neutral-900 border border-slate-300 dark:border-neutral-700 text-slate-900 dark:text-white font-mono font-bold text-center text-xl rounded-lg py-1 focus:border-[#E6002B]"
                         />
-                        <span className="text-xs text-neutral-400 font-mono">min</span>
+                        <span className="text-xs text-slate-600 dark:text-neutral-400 font-mono">min</span>
                       </div>
 
                       <div className="pt-2 flex justify-center gap-1">
@@ -2251,7 +2549,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             className={`px-2 py-0.5 text-[10px] font-bold rounded uppercase cursor-pointer ${
                               liveMatch.status === st
                                 ? 'bg-[#E6002B] text-white'
-                                : 'bg-neutral-900 text-neutral-400'
+                                : 'bg-white dark:bg-neutral-900 text-slate-600 dark:text-neutral-400'
                             }`}
                           >
                             {st === 'live' ? 'En Vivo' : st === 'upcoming' ? 'Próximo' : 'Final'}
@@ -2261,23 +2559,23 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     </div>
 
                     {/* Away Score */}
-                    <div className="bg-neutral-950 p-4 rounded-xl border border-neutral-800 text-center">
-                      <span className="text-xs text-neutral-400 block mb-1 font-mono">
+                    <div className="bg-slate-50 dark:bg-neutral-950 p-4 rounded-xl border border-slate-200 dark:border-neutral-800 text-center">
+                      <span className="text-xs text-slate-600 dark:text-neutral-400 block mb-1 font-mono">
                         Goles {liveMatch.opponentShort || 'Rival'}
                       </span>
                       <div className="flex items-center justify-center gap-3">
                         <button
                           onClick={() => handleScoreChange('away', -1)}
-                          className="w-8 h-8 rounded bg-neutral-900 text-white hover:bg-neutral-800 text-lg font-bold cursor-pointer"
+                          className="w-8 h-8 rounded bg-white dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 text-lg font-bold cursor-pointer"
                         >
                           -
                         </button>
-                        <span className="text-4xl font-black font-mono text-white">
+                        <span className="text-4xl font-black font-mono text-slate-900 dark:text-white">
                           {liveMatch.scoreAway || 0}
                         </span>
                         <button
                           onClick={() => handleScoreChange('away', 1)}
-                          className="w-8 h-8 rounded bg-neutral-800 text-white hover:bg-neutral-700 text-lg font-bold cursor-pointer"
+                          className="w-8 h-8 rounded bg-slate-100 dark:bg-neutral-800 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-700 text-lg font-bold cursor-pointer"
                         >
                           +
                         </button>
@@ -2287,30 +2585,30 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
                     <div>
-                      <label className="text-[10px] text-neutral-400 block mb-1 font-mono">Rival</label>
+                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1 font-mono">Rival</label>
                       <input
                         type="text"
                         value={liveMatch.opponent}
                         onChange={(e) => onUpdateLiveMatch({ ...liveMatch, opponent: e.target.value })}
-                        className="w-full bg-neutral-950 border border-neutral-800 rounded px-2.5 py-1.5 text-xs text-white"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-neutral-400 block mb-1 font-mono">Competición</label>
+                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1 font-mono">Competición</label>
                       <input
                         type="text"
                         value={liveMatch.competition}
                         onChange={(e) => onUpdateLiveMatch({ ...liveMatch, competition: e.target.value })}
-                        className="w-full bg-neutral-950 border border-neutral-800 rounded px-2.5 py-1.5 text-xs text-white"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-neutral-400 block mb-1 font-mono">Estadio / Predio</label>
+                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1 font-mono">Estadio / Predio</label>
                       <input
                         type="text"
                         value={liveMatch.venue}
                         onChange={(e) => onUpdateLiveMatch({ ...liveMatch, venue: e.target.value })}
-                        className="w-full bg-neutral-950 border border-neutral-800 rounded px-2.5 py-1.5 text-xs text-white"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                       />
                     </div>
                   </div>
@@ -2319,7 +2617,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 {/* Add Event Form */}
                 <form
                   onSubmit={handleAddMatchEvent}
-                  className="p-5 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-4"
+                  className="p-5 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-4"
                 >
                   <span className="text-xs font-semibold uppercase tracking-wider text-[#E6002B] block">
                     Publicar Incidencia en Tiempo Real
@@ -2327,22 +2625,22 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <div>
-                      <label className="text-[10px] uppercase text-neutral-400 block mb-1">Minuto</label>
+                      <label className="text-[10px] uppercase text-slate-600 dark:text-neutral-400 block mb-1">Minuto</label>
                       <input
                         type="number"
                         min={1}
                         max={120}
                         value={newEventMinute}
                         onChange={(e) => setNewEventMinute(Number(e.target.value))}
-                        className="w-full bg-neutral-950 border border-neutral-800 rounded px-3 py-1.5 text-xs text-white"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-3 py-1.5 text-xs text-slate-900 dark:text-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] uppercase text-neutral-400 block mb-1">Tipo</label>
+                      <label className="text-[10px] uppercase text-slate-600 dark:text-neutral-400 block mb-1">Tipo</label>
                       <select
                         value={newEventType}
                         onChange={(e) => setNewEventType(e.target.value as any)}
-                        className="w-full bg-neutral-950 border border-neutral-800 rounded px-3 py-1.5 text-xs text-white"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-3 py-1.5 text-xs text-slate-900 dark:text-white"
                       >
                         <option value="goal">⚽ Gol</option>
                         <option value="card-yellow">🟨 Tarjeta Amarilla</option>
@@ -2352,36 +2650,36 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="text-[10px] uppercase text-neutral-400 block mb-1">Equipo</label>
+                      <label className="text-[10px] uppercase text-slate-600 dark:text-neutral-400 block mb-1">Equipo</label>
                       <select
                         value={newEventTeam}
                         onChange={(e) => setNewEventTeam(e.target.value as any)}
-                        className="w-full bg-neutral-950 border border-neutral-800 rounded px-3 py-1.5 text-xs text-white"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-3 py-1.5 text-xs text-slate-900 dark:text-white"
                       >
                         <option value="home">Club MC (Local)</option>
                         <option value="away">{liveMatch.opponentShort || 'Rival'}</option>
                       </select>
                     </div>
                     <div>
-                      <label className="text-[10px] uppercase text-neutral-400 block mb-1">Jugador</label>
+                      <label className="text-[10px] uppercase text-slate-600 dark:text-neutral-400 block mb-1">Jugador</label>
                       <input
                         type="text"
                         value={newEventPlayer}
                         onChange={(e) => setNewEventPlayer(e.target.value)}
                         placeholder="Nombre y Dorsal"
-                        className="w-full bg-neutral-950 border border-neutral-800 rounded px-3 py-1.5 text-xs text-white"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-3 py-1.5 text-xs text-slate-900 dark:text-white"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="text-[10px] uppercase text-neutral-400 block mb-1">Detalle o Asistencia</label>
+                    <label className="text-[10px] uppercase text-slate-600 dark:text-neutral-400 block mb-1">Detalle o Asistencia</label>
                     <input
                       type="text"
                       value={newEventDetail}
                       onChange={(e) => setNewEventDetail(e.target.value)}
                       placeholder="Ej: Remate de cabeza tras tiro de esquina"
-                      className="w-full bg-neutral-950 border border-neutral-800 rounded px-3 py-1.5 text-xs text-white"
+                      className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-3 py-1.5 text-xs text-slate-900 dark:text-white"
                     />
                   </div>
 
@@ -2399,20 +2697,20 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB: AGENDA & CALENDARIO */}
             {activeTab === 'calendar' && (
               <div className="space-y-6 max-w-5xl">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-neutral-800 gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 dark:border-neutral-800 gap-4">
                   <div>
-                    <h4 className="text-xl font-bold font-display text-white flex items-center gap-2">
+                    <h4 className="text-xl font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
                       <Calendar className="w-5 h-5 text-[#E6002B]" />
                       <span>Agenda Deportiva & Calendario ({content.events.length})</span>
                     </h4>
-                    <p className="text-xs text-neutral-400 mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5">
                       Configura partidos oficiales, entrenamientos y pruebas en las sucursales oficiales del club.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => scrollToSection('calendario')}
-                      className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
                     >
                       <span>Ver en la página</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -2429,29 +2727,29 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                 {/* Form to add new event */}
                 {isAddingEvent && (
-                  <form onSubmit={handleAddCalendarEvent} className="p-5 bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
-                    <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                  <form onSubmit={handleAddCalendarEvent} className="p-5 bg-white dark:bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
+                    <h5 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Plus className="w-4 h-4 text-[#E6002B]" />
                       <span>Nuevo Evento en la Agenda</span>
                     </h5>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Título del Evento</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Título del Evento</label>
                         <input
                           type="text"
                           required
                           placeholder="Ej: Clásico Juvenil Sub-17 vs Bolívar"
                           value={newEventTitle}
                           onChange={(e) => setNewEventTitle(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Categoría</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Categoría</label>
                         <select
                           value={newEventCategory}
                           onChange={(e) => setNewEventCategory(e.target.value as any)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         >
                           <option value="Primer Plantel">Primer Plantel</option>
                           <option value="Escuela">Escuela</option>
@@ -2460,42 +2758,42 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         </select>
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Fecha</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Fecha</label>
                         <input
                           type="text"
                           placeholder="Ej: 24 Octubre, 2026"
                           value={newEventDate}
                           onChange={(e) => setNewEventDate(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Horario</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Horario</label>
                         <input
                           type="text"
                           placeholder="Ej: 15:30"
                           value={newEventTime}
                           onChange={(e) => setNewEventTime(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Lugar / Sede</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Lugar / Sede</label>
                         <input
                           type="text"
                           value={newEventLocation}
                           onChange={(e) => setNewEventLocation(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Descripción</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Descripción</label>
                         <textarea
                           rows={2}
                           placeholder="Detalles sobre el partido o jornada deportiva..."
                           value={newEventDesc}
                           onChange={(e) => setNewEventDesc(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-3 text-xs text-white resize-none"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg p-3 text-xs text-slate-900 dark:text-white resize-none"
                         />
                       </div>
                       <div className="flex items-center gap-2">
@@ -2504,9 +2802,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           id="newRegOpen"
                           checked={newEventRegOpen}
                           onChange={(e) => setNewEventRegOpen(e.target.checked)}
-                          className="rounded border-neutral-700 bg-neutral-950 text-[#E6002B]"
+                          className="rounded border-slate-300 dark:border-neutral-700 bg-slate-50 dark:bg-neutral-950 text-[#E6002B]"
                         />
-                        <label htmlFor="newRegOpen" className="text-xs text-neutral-300">Convocatoria / Registro Abierto</label>
+                        <label htmlFor="newRegOpen" className="text-xs text-slate-700 dark:text-neutral-300">Convocatoria / Registro Abierto</label>
                       </div>
                     </div>
                     <button
@@ -2524,11 +2822,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   {content.events.map((event, idx) => (
                     <div
                       key={event.id}
-                      className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3 hover:border-neutral-700 transition-colors"
+                      className="p-4 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3 hover:border-slate-400 dark:hover:border-neutral-700 transition-colors"
                     >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-800/80">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800/80">
                         <div className="flex-1 flex items-center gap-3">
-                          <span className="w-7 h-7 rounded-lg bg-neutral-950 border border-neutral-800 text-xs font-mono text-neutral-400 flex items-center justify-center font-bold">
+                          <span className="w-7 h-7 rounded-lg bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 text-xs font-mono text-slate-600 dark:text-neutral-400 flex items-center justify-center font-bold">
                             {idx + 1}
                           </span>
                           <input
@@ -2540,7 +2838,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               updateEvents(updated);
                             }}
-                            className="flex-1 bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-white"
+                            className="flex-1 bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white"
                           />
                         </div>
                         <div className="flex items-center gap-2">
@@ -2552,7 +2850,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               updateEvents(updated);
                             }}
-                            className="bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#E6002B]"
+                            className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#E6002B]"
                           >
                             <option value="Primer Plantel">Primer Plantel</option>
                             <option value="Escuela">Escuela</option>
@@ -2561,7 +2859,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           </select>
                           <button
                             onClick={() => handleDeleteCalendarEvent(event.id)}
-                            className="w-8 h-8 rounded-lg bg-red-950/40 hover:bg-red-900/60 border border-red-900/60 text-red-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                            className="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:text-slate-950 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                             title="Eliminar evento"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -2571,7 +2869,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className="text-[9px] font-mono uppercase text-neutral-500 block mb-1">Fecha</label>
+                          <label className="text-[9px] font-mono uppercase text-slate-500 dark:text-neutral-500 block mb-1">Fecha</label>
                           <input
                             type="text"
                             value={event.date}
@@ -2581,11 +2879,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               updateEvents(updated);
                             }}
-                            className="w-full bg-neutral-950 border border-neutral-800 rounded px-2.5 py-1 text-xs text-white font-mono"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1 text-xs text-slate-900 dark:text-white font-mono"
                           />
                         </div>
                         <div>
-                          <label className="text-[9px] font-mono uppercase text-neutral-500 block mb-1">Horario</label>
+                          <label className="text-[9px] font-mono uppercase text-slate-500 dark:text-neutral-500 block mb-1">Horario</label>
                           <input
                             type="text"
                             value={event.time}
@@ -2595,11 +2893,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               updateEvents(updated);
                             }}
-                            className="w-full bg-neutral-950 border border-neutral-800 rounded px-2.5 py-1 text-xs text-white font-mono"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1 text-xs text-slate-900 dark:text-white font-mono"
                           />
                         </div>
                         <div>
-                          <label className="text-[9px] font-mono uppercase text-neutral-500 block mb-1">Lugar</label>
+                          <label className="text-[9px] font-mono uppercase text-slate-500 dark:text-neutral-500 block mb-1">Lugar</label>
                           <input
                             type="text"
                             value={event.location}
@@ -2609,13 +2907,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               updateEvents(updated);
                             }}
-                            className="w-full bg-neutral-950 border border-neutral-800 rounded px-2.5 py-1 text-xs text-neutral-200"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1 text-xs text-slate-800 dark:text-neutral-200"
                           />
                         </div>
                       </div>
 
                       <div>
-                        <label className="text-[9px] font-mono uppercase text-neutral-500 block mb-1">Descripción</label>
+                        <label className="text-[9px] font-mono uppercase text-slate-500 dark:text-neutral-500 block mb-1">Descripción</label>
                         <textarea
                           rows={2}
                           value={event.description}
@@ -2625,7 +2923,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             );
                             updateEvents(updated);
                           }}
-                          className="w-full bg-neutral-950 border border-neutral-800 rounded p-2 text-xs text-neutral-300 resize-none"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded p-2 text-xs text-slate-700 dark:text-neutral-300 resize-none"
                         />
                       </div>
                     </div>
@@ -2645,20 +2943,20 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB: FICHAS DE JUGADORES */}
             {activeTab === 'players' && (
               <div className="space-y-6 max-w-5xl">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-neutral-800 gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 dark:border-neutral-800 gap-4">
                   <div>
-                    <h4 className="text-xl font-bold font-display text-white flex items-center gap-2">
+                    <h4 className="text-xl font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
                       <Users className="w-5 h-5 text-[#E6002B]" />
                       <span>Fichas de Jugadores & Plantel ({players.length})</span>
                     </h4>
-                    <p className="text-xs text-neutral-400 mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5">
                       Edita dorsales, nombres, posiciones, estadísticas clave y biografías deportivas.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => scrollToSection('plantilla')}
-                      className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
                     >
                       <span>Ver en la página</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -2675,85 +2973,48 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                 {/* Form to add new player */}
                 {isAddingPlayer && (
-                  <form onSubmit={handleAddPlayer} className="p-5 bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
-                    <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                  <form onSubmit={handleAddPlayer} className="p-5 bg-white dark:bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
+                    <h5 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Plus className="w-4 h-4 text-[#E6002B]" />
                       <span>Nuevo Jugador para el Plantel</span>
                     </h5>
-                    <div className="p-4 bg-neutral-900/80 border border-[#E6002B]/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-bold text-white block">
-                      Cuota Mensual Única (Categorías Formativas · excepto Primer Plantel)
-                    </span>
-                    <span className="text-[11px] text-neutral-400">
-                      Actualiza el costo mensual estándar (por defecto 300 Bs.) para todas las categorías en un clic.
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <input
-                      type="number"
-                      min={0}
-                      value={bulkMonthlyFee}
-                      onChange={(e) => setBulkMonthlyFee(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-24 bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-white font-mono text-right"
-                    />
-                    <span className="text-xs font-mono text-neutral-400">Bs.</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playUiClick();
-                        const updated = content.memberships.map((m) => ({
-                          ...m,
-                          monthly: bulkMonthlyFee,
-                          annual: bulkMonthlyFee * 10,
-                        }));
-                        updateMemberships(updated);
-                        triggerSaveNotification(`¡Cuota mensual actualizada a ${bulkMonthlyFee} Bs.!`);
-                      }}
-                      className="px-3.5 py-1.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold rounded-lg cursor-pointer transition-colors"
-                    >
-                      Aplicar
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Nombre Completo</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Nombre Completo</label>
                         <input
                           type="text"
                           required
                           placeholder="Ej: Marcelo Martins"
                           value={newPlayerName}
                           onChange={(e) => setNewPlayerName(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Apodo / Nombre Deportivo</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Apodo / Nombre Deportivo</label>
                         <input
                           type="text"
                           placeholder="Ej: El Matador"
                           value={newPlayerNickname}
                           onChange={(e) => setNewPlayerNickname(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Dorsal (Número)</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Dorsal (Número)</label>
                         <input
                           type="number"
                           value={newPlayerNumber}
                           onChange={(e) => setNewPlayerNumber(Number(e.target.value))}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Posición</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Posición</label>
                         <select
                           value={newPlayerPosition}
                           onChange={(e) => setNewPlayerPosition(e.target.value as any)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         >
                           <option value="Delantero">Delantero</option>
                           <option value="Mediocampista">Mediocampista</option>
@@ -2763,11 +3024,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         </select>
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Categoría</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Categoría</label>
                         <select
                           value={newPlayerCategory}
                           onChange={(e) => setNewPlayerCategory(e.target.value as any)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         >
                           <option value="primer-plantel">Primer Plantel</option>
                           <option value="escuela-juvenil">Escuela Juvenil</option>
@@ -2775,29 +3036,29 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         </select>
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Edad</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Edad</label>
                         <input
                           type="number"
                           value={newPlayerAge}
                           onChange={(e) => setNewPlayerAge(Number(e.target.value))}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Estatura</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Estatura</label>
                         <input
                           type="text"
                           value={newPlayerHeight}
                           onChange={(e) => setNewPlayerHeight(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Pie Hábil</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Pie Hábil</label>
                         <select
                           value={newPlayerFoot}
                           onChange={(e) => setNewPlayerFoot(e.target.value as any)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         >
                           <option value="Derecho">Derecho</option>
                           <option value="Izquierdo">Izquierdo</option>
@@ -2805,26 +3066,26 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         </select>
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Nacionalidad</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Nacionalidad</label>
                         <input
                           type="text"
                           value={newPlayerNationality}
                           onChange={(e) => setNewPlayerNationality(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         />
                       </div>
                       <div className="sm:col-span-3">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Biografía / Perfil Deportivo</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Biografía / Perfil Deportivo</label>
                         <textarea
                           rows={2}
                           placeholder="Trayectoria o descripción técnica del jugador..."
                           value={newPlayerBio}
                           onChange={(e) => setNewPlayerBio(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-3 text-xs text-white resize-none"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg p-3 text-xs text-slate-900 dark:text-white resize-none"
                         />
                       </div>
                       <div className="sm:col-span-3">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1.5">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1.5">
                           Foto del Jugador (Galería, Cámara o PNG sin fondo)
                         </label>
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -2843,21 +3104,21 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             placeholder="O pega una URL de imagen (opcional)"
                             value={newPlayerImage}
                             onChange={(e) => setNewPlayerImage(e.target.value)}
-                            className="flex-1 w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                            className="flex-1 w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                           />
                         </div>
                         {newPlayerImage && (
-                          <div className="mt-2.5 flex items-center justify-between gap-3 p-2.5 bg-neutral-950 rounded-xl border border-neutral-800">
+                          <div className="mt-2.5 flex items-center justify-between gap-3 p-2.5 bg-slate-50 dark:bg-neutral-950 rounded-xl border border-slate-200 dark:border-neutral-800">
                             <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-14 h-16 rounded-lg bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] flex items-center justify-center p-1 overflow-hidden shrink-0 border border-neutral-800">
+                              <div className="w-14 h-16 rounded-lg bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] flex items-center justify-center p-1 overflow-hidden shrink-0 border border-slate-200 dark:border-neutral-800">
                                 <img src={newPlayerImage} alt="Preview" className="w-full h-full object-contain filter drop-shadow-md" />
                               </div>
-                              <span className="text-xs text-emerald-400 font-semibold truncate">Foto lista para subir a la nube</span>
+                              <span className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold truncate">Foto lista para subir a la nube</span>
                             </div>
                             <button
                               type="button"
                               onClick={() => setNewPlayerImage('')}
-                              className="px-2.5 py-1 text-[11px] rounded-lg bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 text-neutral-300 hover:text-red-300 cursor-pointer shrink-0"
+                              className="px-2.5 py-1 text-[11px] rounded-lg bg-white dark:bg-neutral-900 hover:bg-red-100 dark:hover:bg-red-950/60 border border-slate-300 dark:border-neutral-700 text-slate-700 dark:text-neutral-300 hover:text-red-800 dark:hover:text-red-300 cursor-pointer shrink-0"
                             >
                               Quitar
                             </button>
@@ -2890,7 +3151,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         className={`px-3 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer ${
                           playerCategoryFilter === f.id
                             ? 'bg-[#E6002B] text-white font-bold'
-                            : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
+                            : 'bg-white dark:bg-neutral-900 text-slate-600 dark:text-neutral-400 hover:text-slate-950 dark:hover:text-white border border-slate-200 dark:border-neutral-800'
                         }`}
                       >
                         {f.label}
@@ -2898,13 +3159,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     ))}
                   </div>
                   <div className="relative w-full sm:w-64">
-                    <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Search className="w-3.5 h-3.5 text-slate-500 dark:text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={playerSearch}
                       onChange={(e) => setPlayerSearch(e.target.value)}
                       placeholder="Buscar jugador o dorsal..."
-                      className="w-full bg-neutral-950 border border-neutral-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-[#E6002B]"
+                      className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#E6002B]"
                     />
                   </div>
                 </div>
@@ -2927,14 +3188,14 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     .map((player) => (
                       <div
                         key={player.id}
-                        className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3 hover:border-neutral-700 transition-colors"
+                        className="p-4 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3 hover:border-slate-400 dark:hover:border-neutral-700 transition-colors"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-start gap-3 flex-1 min-w-0">
                             {/* Player Photo with Upload and Delete Actions */}
                             <div className="flex flex-col items-center gap-1.5 shrink-0">
                               <label
-                                className="relative w-16 h-20 rounded-xl bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] border border-neutral-700 hover:border-[#E6002B] flex items-center justify-center overflow-hidden cursor-pointer transition-colors group shadow-inner"
+                                className="relative w-16 h-20 rounded-xl bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] border border-slate-300 dark:border-neutral-700 hover:border-[#E6002B] flex items-center justify-center overflow-hidden cursor-pointer transition-colors group shadow-inner"
                                 title="Toca para subir o cambiar foto"
                               >
                                 {player.image ? (
@@ -2957,7 +3218,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               </label>
 
                               <div className="flex items-center gap-1">
-                                <label className="px-2 py-0.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white rounded text-[10px] font-mono cursor-pointer flex items-center gap-1">
+                                <label className="px-2 py-0.5 bg-slate-100 dark:bg-neutral-800 hover:bg-slate-100 dark:hover:bg-neutral-700 text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white rounded text-[10px] font-mono cursor-pointer flex items-center gap-1">
                                   <Camera className="w-2.5 h-2.5 text-[#E6002B]" />
                                   <span>{player.image ? 'Foto' : '+ Foto'}</span>
                                   <input
@@ -2971,7 +3232,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleRemovePlayerPhoto(player.id)}
-                                    className="p-1 bg-red-950/50 hover:bg-red-900/80 text-red-400 hover:text-white rounded text-[10px] cursor-pointer"
+                                    className="p-1 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/80 text-red-700 dark:text-red-400 hover:text-slate-950 dark:hover:text-white rounded text-[10px] cursor-pointer"
                                     title="Quitar foto y usar dorsal por defecto"
                                   >
                                     <Trash2 className="w-2.5 h-2.5" />
@@ -2990,7 +3251,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                   );
                                   onUpdatePlayers(updated);
                                 }}
-                                className="w-full bg-neutral-950 border border-neutral-700 rounded px-2.5 py-1 text-xs font-bold text-white mb-1"
+                                className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded px-2.5 py-1 text-xs font-bold text-slate-900 dark:text-white mb-1"
                               />
                               <input
                                 type="text"
@@ -3002,13 +3263,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                   );
                                   onUpdatePlayers(updated);
                                 }}
-                                className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-0.5 text-[11px] text-neutral-400 font-mono"
+                                className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-0.5 text-[11px] text-slate-600 dark:text-neutral-400 font-mono"
                               />
                             </div>
                           </div>
                           <button
                             onClick={() => handleDeletePlayer(player.id)}
-                            className="w-8 h-8 rounded-lg bg-red-950/40 hover:bg-red-900/60 border border-red-900/60 text-red-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            className="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:text-slate-950 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
                             title="Eliminar jugador"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -3017,7 +3278,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <div>
-                            <label className="text-[9px] font-mono text-neutral-500 block">Dorsal</label>
+                            <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Dorsal</label>
                             <input
                               type="number"
                               value={player.number}
@@ -3027,11 +3288,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 );
                                 onUpdatePlayers(updated);
                               }}
-                              className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-1 text-xs text-white font-mono"
+                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-1 text-xs text-slate-900 dark:text-white font-mono"
                             />
                           </div>
                           <div>
-                            <label className="text-[9px] font-mono text-neutral-500 block">Posición</label>
+                            <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Posición</label>
                             <select
                               value={player.position}
                               onChange={(e) => {
@@ -3040,7 +3301,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 );
                                 onUpdatePlayers(updated);
                               }}
-                              className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-1 text-xs text-white"
+                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-1 text-xs text-slate-900 dark:text-white"
                             >
                               <option value="Delantero">Delantero</option>
                               <option value="Mediocampista">Mediocampista</option>
@@ -3050,7 +3311,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             </select>
                           </div>
                           <div>
-                            <label className="text-[9px] font-mono text-neutral-500 block">Categoría</label>
+                            <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Categoría</label>
                             <select
                               value={player.category}
                               onChange={(e) => {
@@ -3059,7 +3320,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 );
                                 onUpdatePlayers(updated);
                               }}
-                              className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-1 text-xs text-white"
+                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-1 text-xs text-slate-900 dark:text-white"
                             >
                               <option value="primer-plantel">1er Plantel</option>
                               <option value="escuela-juvenil">Escuela</option>
@@ -3069,9 +3330,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         </div>
 
                         {/* Player Stats Grid */}
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-neutral-800/60 text-center">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-slate-200 dark:border-neutral-800/60 text-center">
                           <div>
-                            <label className="text-[9px] font-mono text-neutral-500 block">Partidos</label>
+                            <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Partidos</label>
                             <input
                               type="number"
                               value={player.matchesPlayed}
@@ -3081,11 +3342,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 );
                                 onUpdatePlayers(updated);
                               }}
-                              className="w-full bg-neutral-950 border border-neutral-800 rounded px-1.5 py-0.5 text-xs text-white font-mono text-center"
+                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-1.5 py-0.5 text-xs text-slate-900 dark:text-white font-mono text-center"
                             />
                           </div>
                           <div>
-                            <label className="text-[9px] font-mono text-neutral-500 block">Goles</label>
+                            <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Goles</label>
                             <input
                               type="number"
                               value={player.goals}
@@ -3095,11 +3356,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 );
                                 onUpdatePlayers(updated);
                               }}
-                              className="w-full bg-neutral-950 border border-neutral-800 rounded px-1.5 py-0.5 text-xs text-emerald-400 font-mono font-bold text-center"
+                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-1.5 py-0.5 text-xs text-emerald-700 dark:text-emerald-400 font-mono font-bold text-center"
                             />
                           </div>
                           <div>
-                            <label className="text-[9px] font-mono text-neutral-500 block">Asistencias</label>
+                            <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Asistencias</label>
                             <input
                               type="number"
                               value={player.assists}
@@ -3109,11 +3370,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 );
                                 onUpdatePlayers(updated);
                               }}
-                              className="w-full bg-neutral-950 border border-neutral-800 rounded px-1.5 py-0.5 text-xs text-cyan-400 font-mono font-bold text-center"
+                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-1.5 py-0.5 text-xs text-cyan-700 dark:text-cyan-400 font-mono font-bold text-center"
                             />
                           </div>
                           <div>
-                            <label className="text-[9px] font-mono text-neutral-500 block">Edad</label>
+                            <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Edad</label>
                             <input
                               type="number"
                               value={player.age}
@@ -3123,7 +3384,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 );
                                 onUpdatePlayers(updated);
                               }}
-                              className="w-full bg-neutral-950 border border-neutral-800 rounded px-1.5 py-0.5 text-xs text-white font-mono text-center"
+                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-1.5 py-0.5 text-xs text-slate-900 dark:text-white font-mono text-center"
                             />
                           </div>
                         </div>
@@ -3137,13 +3398,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             );
                             onUpdatePlayers(updated);
                           }}
-                          className="w-full bg-neutral-950 border border-neutral-800 rounded p-2 text-xs text-neutral-300 resize-none"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded p-2 text-xs text-slate-700 dark:text-neutral-300 resize-none"
                         />
 
                         {/* Prominent Player Photo Upload Bar (always visible on mobile & desktop) */}
-                        <div className="pt-2 border-t border-neutral-800/80 space-y-2">
+                        <div className="pt-2 border-t border-slate-200 dark:border-neutral-800/80 space-y-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <label className="flex-1 min-w-[140px] px-3 py-2 bg-[#E6002B]/15 hover:bg-[#E6002B] border border-[#E6002B]/50 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all">
+                            <label className="flex-1 min-w-[140px] px-3 py-2 bg-red-50 dark:bg-[#E6002B]/15 hover:bg-[#E6002B] border border-[#E6002B]/50 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-all">
                               <Camera className="w-3.5 h-3.5" />
                               <span>{player.image ? 'Cambiar Foto del Jugador' : 'Subir Foto del Jugador'}</span>
                               <input
@@ -3163,7 +3424,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                   onUpdatePlayers(updated);
                                   triggerSaveNotification(`Foto eliminada de ${player.name}`);
                                 }}
-                                className="px-3 py-2 bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 hover:border-red-800 text-neutral-300 hover:text-red-300 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
+                                className="px-3 py-2 bg-white dark:bg-neutral-900 hover:bg-red-100 dark:hover:bg-red-950/60 border border-slate-300 dark:border-neutral-700 hover:border-red-300 dark:hover:border-red-800 text-slate-700 dark:text-neutral-300 hover:text-red-800 dark:hover:text-red-300 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
                               >
                                 Quitar
                               </button>
@@ -3179,7 +3440,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               onUpdatePlayers(updated);
                             }}
-                            className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-2.5 py-1.5 text-[11px] text-neutral-400 font-mono focus:outline-none focus:border-[#E6002B]"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-600 dark:text-neutral-400 font-mono focus:outline-none focus:border-[#E6002B]"
                           />
                         </div>
                       </div>
@@ -3199,19 +3460,19 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB: METODOLOGÍA */}
             {activeTab === 'method' && (
               <div className="space-y-6 max-w-4xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800">
                   <div>
-                    <h4 className="text-xl font-bold font-display text-white flex items-center gap-2">
+                    <h4 className="text-xl font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
                       <Layers className="w-5 h-5 text-[#E6002B]" />
                       <span>Metodología Formativa & Indicadores de Rendimiento</span>
                     </h4>
-                    <p className="text-xs text-neutral-400">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400">
                       Edita las 3 fases del modelo (Táctica, Técnica, Físico) y los 4 contadores estadísticos de la web.
                     </p>
                   </div>
                   <button
                     onClick={() => scrollToSection('method')}
-                    className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
                   >
                     <span>Ver en la página</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -3227,10 +3488,10 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     {content.methodSteps.map((step, idx) => (
                       <div
                         key={step.step}
-                        className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3"
+                        className="p-4 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3"
                       >
                         <div className="flex items-center gap-3">
-                          <span className="w-8 h-8 rounded-lg bg-[#E6002B]/20 text-[#E6002B] font-black font-display flex items-center justify-center text-sm border border-[#E6002B]/30">
+                          <span className="w-8 h-8 rounded-lg bg-red-50 dark:bg-[#E6002B]/20 text-[#E6002B] font-black font-display flex items-center justify-center text-sm border border-[#E6002B]/30">
                             {step.step}
                           </span>
                           <input
@@ -3241,7 +3502,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               updated[idx] = { ...updated[idx], title: e.target.value };
                               updateMethodSteps(updated);
                             }}
-                            className="flex-1 bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-white uppercase"
+                            className="flex-1 bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white uppercase"
                           />
                         </div>
                         <textarea
@@ -3252,7 +3513,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             updated[idx] = { ...updated[idx], body: e.target.value };
                             updateMethodSteps(updated);
                           }}
-                          className="w-full bg-neutral-950 border border-neutral-800 rounded-lg p-2.5 text-xs text-neutral-300 resize-none leading-relaxed"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg p-2.5 text-xs text-slate-700 dark:text-neutral-300 resize-none leading-relaxed"
                         />
                       </div>
                     ))}
@@ -3268,11 +3529,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     {content.methodMetrics.map((metric, idx) => (
                       <div
                         key={idx}
-                        className="p-3.5 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-2"
+                        className="p-3.5 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-2"
                       >
                         <div className="flex items-center gap-2">
                           <div className="flex-1">
-                            <label className="text-[9px] font-mono text-neutral-500 block">Valor</label>
+                            <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Valor</label>
                             <input
                               type="number"
                               value={metric.value}
@@ -3281,11 +3542,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 updated[idx] = { ...updated[idx], value: Number(e.target.value) };
                                 updateMethodMetrics(updated);
                               }}
-                              className="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm font-bold text-white text-center font-mono"
+                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded px-2 py-1 text-sm font-bold text-slate-900 dark:text-white text-center font-mono"
                             />
                           </div>
                           <div className="w-14">
-                            <label className="text-[9px] font-mono text-neutral-500 block">Sufijo</label>
+                            <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Sufijo</label>
                             <input
                               type="text"
                               value={metric.suffix}
@@ -3294,12 +3555,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 updated[idx] = { ...updated[idx], suffix: e.target.value };
                                 updateMethodMetrics(updated);
                               }}
-                              className="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-sm font-bold text-[#E6002B] text-center font-mono"
+                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded px-2 py-1 text-sm font-bold text-[#E6002B] text-center font-mono"
                             />
                           </div>
                         </div>
                         <div>
-                          <label className="text-[9px] font-mono text-neutral-500 block">Etiqueta</label>
+                          <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Etiqueta</label>
                           <input
                             type="text"
                             value={metric.label}
@@ -3308,7 +3569,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               updated[idx] = { ...updated[idx], label: e.target.value };
                               updateMethodMetrics(updated);
                             }}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs text-neutral-300 font-mono text-center"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded px-2 py-1 text-xs text-slate-700 dark:text-neutral-300 font-mono text-center"
                           />
                         </div>
                       </div>
@@ -3329,30 +3590,30 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB 5: MEMBRESÍAS & CUOTAS */}
             {activeTab === 'memberships' && (
               <div className="space-y-6 max-w-4xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800">
                   <div>
-                    <h4 className="text-lg font-bold font-display text-white">
+                    <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">
                       Membresías & Planes Formativos en Bolivianos (Bs.)
                     </h4>
-                    <p className="text-xs text-neutral-400">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400">
                       Edita las cuotas mensuales, anuales y los beneficios incluidos en cada plan.
                     </p>
                   </div>
                   <button
                     onClick={() => scrollToSection('memberships')}
-                    className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
                   >
                     <span>Ver en la página</span>
                     <ExternalLink className="w-3.5 h-3.5" />
                   </button>
                 </div>
 
-                <div className="p-4 bg-neutral-900/80 border border-[#E6002B]/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="p-4 bg-white dark:bg-neutral-900/80 border border-[#E6002B]/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <span className="text-xs font-bold text-white block">
+                    <span className="text-xs font-bold text-slate-900 dark:text-white block">
                       Cuota Mensual Única (Categorías Formativas · excepto Primer Plantel)
                     </span>
-                    <span className="text-[11px] text-neutral-400">
+                    <span className="text-[11px] text-slate-600 dark:text-neutral-400">
                       Actualiza el costo mensual estándar (por defecto 300 Bs.) para todas las categorías en un clic.
                     </span>
                   </div>
@@ -3362,9 +3623,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       min={0}
                       value={bulkMonthlyFee}
                       onChange={(e) => setBulkMonthlyFee(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-24 bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-white font-mono text-right"
+                      className="w-24 bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white font-mono text-right"
                     />
-                    <span className="text-xs font-mono text-neutral-400">Bs.</span>
+                    <span className="text-xs font-mono text-slate-600 dark:text-neutral-400">Bs.</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -3388,7 +3649,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   {content.memberships.map((plan, pIdx) => (
                     <div
                       key={plan.id}
-                      className="p-5 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-4 flex flex-col justify-between"
+                      className="p-5 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-4 flex flex-col justify-between"
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between">
@@ -3400,7 +3661,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               updated[pIdx].name = e.target.value;
                               updateMemberships(updated);
                             }}
-                            className="bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1 text-sm font-bold text-white w-full mr-2"
+                            className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1 text-sm font-bold text-slate-900 dark:text-white w-full mr-2"
                           />
                           <button
                             onClick={() => {
@@ -3409,7 +3670,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               updateMemberships(updated);
                             }}
                             className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase font-bold shrink-0 ${
-                              plan.featured ? 'bg-[#E6002B] text-white' : 'bg-neutral-800 text-neutral-400'
+                              plan.featured ? 'bg-[#E6002B] text-white' : 'bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-400'
                             }`}
                           >
                             {plan.featured ? 'Destacado' : 'Normal'}
@@ -3418,7 +3679,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                         <div className="grid grid-cols-2 gap-2">
                           <div>
-                            <label className="text-[10px] text-neutral-400 block font-mono">Mensual (Bs.)</label>
+                            <label className="text-[10px] text-slate-600 dark:text-neutral-400 block font-mono">Mensual (Bs.)</label>
                             <input
                               type="number"
                               value={plan.monthly}
@@ -3427,11 +3688,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 updated[pIdx].monthly = Number(e.target.value);
                                 updateMemberships(updated);
                               }}
-                              className="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs text-white font-bold"
+                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded px-2 py-1 text-xs text-slate-900 dark:text-white font-bold"
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] text-neutral-400 block font-mono">Anual (Bs.)</label>
+                            <label className="text-[10px] text-slate-600 dark:text-neutral-400 block font-mono">Anual (Bs.)</label>
                             <input
                               type="number"
                               value={plan.annual}
@@ -3440,13 +3701,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 updated[pIdx].annual = Number(e.target.value);
                                 updateMemberships(updated);
                               }}
-                              className="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs text-white font-bold"
+                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded px-2 py-1 text-xs text-slate-900 dark:text-white font-bold"
                             />
                           </div>
                         </div>
 
                         <div>
-                          <label className="text-[10px] text-neutral-400 block font-mono mb-1">Frase / Tagline</label>
+                          <label className="text-[10px] text-slate-600 dark:text-neutral-400 block font-mono mb-1">Frase / Tagline</label>
                           <input
                             type="text"
                             value={plan.tagline}
@@ -3455,12 +3716,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               updated[pIdx].tagline = e.target.value;
                               updateMemberships(updated);
                             }}
-                            className="w-full bg-neutral-950 border border-neutral-800 rounded px-2.5 py-1 text-xs text-neutral-300"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1 text-xs text-slate-700 dark:text-neutral-300"
                           />
                         </div>
 
                         <div>
-                          <label className="text-[10px] text-neutral-400 block font-mono mb-1">Beneficios (1 por línea)</label>
+                          <label className="text-[10px] text-slate-600 dark:text-neutral-400 block font-mono mb-1">Beneficios (1 por línea)</label>
                           <textarea
                             rows={3}
                             value={plan.features.join('\n')}
@@ -3469,7 +3730,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               updated[pIdx].features = e.target.value.split('\n').filter((f) => f.trim().length > 0);
                               updateMemberships(updated);
                             }}
-                            className="w-full bg-neutral-950 border border-neutral-800 rounded p-2 text-xs text-neutral-300 font-mono resize-none"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded p-2 text-xs text-slate-700 dark:text-neutral-300 font-mono resize-none"
                           />
                         </div>
                       </div>
@@ -3490,18 +3751,18 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB 6: CUERPO TÉCNICO (STAFF) */}
             {activeTab === 'staff' && (
               <div className="space-y-6 max-w-4xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800">
                   <div>
-                    <h4 className="text-lg font-bold font-display text-white">
+                    <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">
                       Cuerpo Técnico y Entrenadores ({content.staff.length})
                     </h4>
-                    <p className="text-xs text-neutral-400">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400">
                       Profesionales al mando de la metodología, preparación física y formación técnica.
                     </p>
                   </div>
                   <button
                     onClick={() => scrollToSection('staff')}
-                    className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
                   >
                     <span>Ver en la página</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -3512,7 +3773,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   {content.staff.map((st, idx) => (
                     <div
                       key={idx}
-                      className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3"
+                      className="p-4 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <input
@@ -3523,7 +3784,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             updated[idx].name = e.target.value;
                             updateStaff(updated);
                           }}
-                          className="bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-white flex-1"
+                          className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white flex-1"
                         />
                         <input
                           type="text"
@@ -3533,7 +3794,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             updated[idx].badge = e.target.value;
                             updateStaff(updated);
                           }}
-                          className="bg-neutral-950 border border-neutral-700 rounded-lg px-2 py-1 text-[11px] text-[#E6002B] font-mono font-bold max-w-[120px] text-center"
+                          className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2 py-1 text-[11px] text-[#E6002B] font-mono font-bold max-w-[120px] text-center"
                         />
                       </div>
 
@@ -3547,7 +3808,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             updateStaff(updated);
                           }}
                           placeholder="Licencia o Especialidad"
-                          className="bg-neutral-950 border border-neutral-800 rounded px-2.5 py-1 text-xs text-neutral-300 font-mono"
+                          className="bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1 text-xs text-slate-700 dark:text-neutral-300 font-mono"
                         />
                       </div>
 
@@ -3559,7 +3820,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           updated[idx].line = e.target.value;
                           updateStaff(updated);
                         }}
-                        className="w-full bg-neutral-950 border border-neutral-800 rounded p-2 text-xs text-neutral-300 resize-none"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded p-2 text-xs text-slate-700 dark:text-neutral-300 resize-none"
                       />
                     </div>
                   ))}
@@ -3578,18 +3839,18 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB 7: PREGUNTAS FRECUENTES (FAQ) */}
             {activeTab === 'faq' && (
               <div className="space-y-6 max-w-4xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800">
                   <div>
-                    <h4 className="text-lg font-bold font-display text-white">
+                    <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">
                       Preguntas Frecuentes ({content.faq.length})
                     </h4>
-                    <p className="text-xs text-neutral-400">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400">
                       Resuelve las dudas de los padres de familia sobre inscripciones, canchas y torneos.
                     </p>
                   </div>
                   <button
                     onClick={() => scrollToSection('faq')}
-                    className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
+                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
                   >
                     <span>Ver en la página</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -3600,7 +3861,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   {content.faq.map((item, fIdx) => (
                     <div
                       key={fIdx}
-                      className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-2"
+                      className="p-4 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-3">
                         <input
@@ -3611,7 +3872,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             updated[fIdx].q = e.target.value;
                             updateFaq(updated);
                           }}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white"
                         />
                         <button
                           onClick={() => {
@@ -3620,7 +3881,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             updateFaq(updated);
                             triggerSaveNotification('Pregunta eliminada');
                           }}
-                          className="p-1.5 text-neutral-500 hover:text-red-400 transition-colors"
+                          className="p-1.5 text-slate-500 dark:text-neutral-500 hover:text-red-800 dark:hover:text-red-400 transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -3634,7 +3895,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           updated[fIdx].a = e.target.value;
                           updateFaq(updated);
                         }}
-                        className="w-full bg-neutral-950 border border-neutral-800 rounded p-2.5 text-xs text-neutral-300 resize-none"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded p-2.5 text-xs text-slate-700 dark:text-neutral-300 resize-none"
                       />
                     </div>
                   ))}
@@ -3650,7 +3911,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     updateFaq([...content.faq, newFaq]);
                     triggerSaveNotification('Pregunta añadida');
                   }}
-                  className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-xs font-mono text-white rounded-xl flex items-center gap-2 cursor-pointer"
+                  className="px-4 py-2 bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-300 dark:border-neutral-700 text-xs font-mono text-slate-900 dark:text-white rounded-xl flex items-center gap-2 cursor-pointer"
                 >
                   <Plus className="w-4 h-4 text-[#E6002B]" />
                   <span>Añadir Otra Pregunta Frecuente</span>
@@ -3661,20 +3922,20 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB: TIENDA 3D & STOCK */}
             {activeTab === 'store' && (
               <div className="space-y-6 max-w-5xl">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-neutral-800 gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 dark:border-neutral-800 gap-4">
                   <div>
-                    <h4 className="text-xl font-bold font-display text-white flex items-center gap-2">
+                    <h4 className="text-xl font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
                       <ShoppingBag className="w-5 h-5 text-[#E6002B]" />
                       <span>Catálogo de Tienda Oficial & Indumentaria ({products.length})</span>
                     </h4>
-                    <p className="text-xs text-neutral-400 mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5">
                       Sube fotos reales de poleras, chalinas, deportivos y accesorios. Solo las poleras son editables en nombre y número; todo lo demás se vende por foto.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => scrollToSection('tienda')}
-                      className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
                     >
                       <span>Ver en la página</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -3691,64 +3952,27 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                 {/* Form to add new product */}
                 {isAddingProduct && (
-                  <form onSubmit={handleAddProduct} className="p-5 bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
-                    <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                  <form onSubmit={handleAddProduct} className="p-5 bg-white dark:bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
+                    <h5 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Plus className="w-4 h-4 text-[#E6002B]" />
                       <span>Nuevo Producto para la Tienda</span>
                     </h5>
 
-                    <div className="p-4 bg-neutral-900/80 border border-[#E6002B]/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-bold text-white block">
-                      Cuota Mensual Única (Categorías Formativas · excepto Primer Plantel)
-                    </span>
-                    <span className="text-[11px] text-neutral-400">
-                      Actualiza el costo mensual estándar (por defecto 300 Bs.) para todas las categorías en un clic.
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <input
-                      type="number"
-                      min={0}
-                      value={bulkMonthlyFee}
-                      onChange={(e) => setBulkMonthlyFee(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-24 bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-white font-mono text-right"
-                    />
-                    <span className="text-xs font-mono text-neutral-400">Bs.</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playUiClick();
-                        const updated = content.memberships.map((m) => ({
-                          ...m,
-                          monthly: bulkMonthlyFee,
-                          annual: bulkMonthlyFee * 10,
-                        }));
-                        updateMemberships(updated);
-                        triggerSaveNotification(`¡Cuota mensual actualizada a ${bulkMonthlyFee} Bs.!`);
-                      }}
-                      className="px-3.5 py-1.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold rounded-lg cursor-pointer transition-colors"
-                    >
-                      Aplicar
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div className="sm:col-span-2">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Nombre del Producto</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Nombre del Producto</label>
                         <input
                           type="text"
                           required
                           placeholder="Ej: Chalina Oficial MC / Deportivo Completo / Polera Titular"
                           value={newProductName}
                           onChange={(e) => setNewProductName(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-bold"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-bold"
                         />
                       </div>
 
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Categoría</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Categoría</label>
                         <select
                           value={newProductCategory}
                           onChange={(e) => {
@@ -3757,7 +3981,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             // Only jerseys/poleras are customizable by default
                             setNewProductCustomizable(cat === 'camisetas');
                           }}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         >
                           <option value="camisetas">Poleras / Camisetas Pro</option>
                           <option value="entrenamiento">Deportivos / Entrenamiento</option>
@@ -3767,47 +3991,47 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       </div>
 
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Precio (Bs. BOB)</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Precio (Bs. BOB)</label>
                         <input
                           type="number"
                           required
                           min={0}
                           value={newProductPrice}
                           onChange={(e) => setNewProductPrice(Number(e.target.value))}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono font-bold"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono font-bold"
                         />
                       </div>
 
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Stock (Unidades)</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Stock (Unidades)</label>
                         <input
                           type="number"
                           min={0}
                           value={newProductStock}
                           onChange={(e) => setNewProductStock(Number(e.target.value))}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                         />
                       </div>
 
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Badge / Distintivo</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Badge / Distintivo</label>
                         <input
                           type="text"
                           placeholder="Ej: Oficial MC / Edición Hinchada"
                           value={newProductBadge}
                           onChange={(e) => setNewProductBadge(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         />
                       </div>
 
                       <div className="sm:col-span-2">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Talles Disponibles (separados por coma)</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Talles Disponibles (separados por coma)</label>
                         <input
                           type="text"
                           placeholder="Ej: S, M, L, XL, XXL (o Talle Único para chalinas/accesorios)"
                           value={newProductSizes}
                           onChange={(e) => setNewProductSizes(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                         />
                       </div>
 
@@ -3819,7 +4043,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             onChange={(e) => setNewProductCustomizable(e.target.checked)}
                             className="w-4 h-4 rounded text-[#E6002B] focus:ring-0 cursor-pointer"
                           />
-                          <span className="text-xs text-neutral-300 font-semibold">
+                          <span className="text-xs text-slate-700 dark:text-neutral-300 font-semibold">
                             {newProductCustomizable
                               ? 'Personalizable 3D (Nombre y Número en espalda)'
                               : 'Venta por foto (Sin dorsal personalizable)'}
@@ -3828,19 +4052,19 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       </div>
 
                       <div className="sm:col-span-3">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Descripción del Producto</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Descripción del Producto</label>
                         <textarea
                           rows={2}
                           placeholder="Detalles de tela, confección, uso o colores oficiales..."
                           value={newProductDescription}
                           onChange={(e) => setNewProductDescription(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-3 text-xs text-white resize-none"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg p-3 text-xs text-slate-900 dark:text-white resize-none"
                         />
                       </div>
 
                       {/* Photo Upload Section */}
                       <div className="sm:col-span-3">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1.5">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1.5">
                           Foto del Producto (Poleras, Chalinas, Deportivos, etc.)
                         </label>
                         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -3859,22 +4083,22 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             placeholder="O pega una URL de imagen (opcional)"
                             value={newProductImage}
                             onChange={(e) => setNewProductImage(e.target.value)}
-                            className="flex-1 w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                            className="flex-1 w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                           />
                         </div>
 
                         {newProductImage && (
-                          <div className="mt-2.5 flex items-center justify-between gap-3 p-2.5 bg-neutral-950 rounded-xl border border-neutral-800">
+                          <div className="mt-2.5 flex items-center justify-between gap-3 p-2.5 bg-slate-50 dark:bg-neutral-950 rounded-xl border border-slate-200 dark:border-neutral-800">
                             <div className="flex items-center gap-3 min-w-0">
-                              <div className="w-16 h-16 rounded-lg bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] flex items-center justify-center p-1 overflow-hidden shrink-0 border border-neutral-800">
+                              <div className="w-16 h-16 rounded-lg bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] flex items-center justify-center p-1 overflow-hidden shrink-0 border border-slate-200 dark:border-neutral-800">
                                 <img src={newProductImage} alt="Preview" className="w-full h-full object-contain filter drop-shadow-md" />
                               </div>
-                              <span className="text-xs text-emerald-400 font-semibold truncate">Foto lista para publicar en la tienda</span>
+                              <span className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold truncate">Foto lista para publicar en la tienda</span>
                             </div>
                             <button
                               type="button"
                               onClick={() => setNewProductImage('')}
-                              className="px-2.5 py-1 text-[11px] rounded-lg bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 text-neutral-300 hover:text-red-300 cursor-pointer shrink-0"
+                              className="px-2.5 py-1 text-[11px] rounded-lg bg-white dark:bg-neutral-900 hover:bg-red-100 dark:hover:bg-red-950/60 border border-slate-300 dark:border-neutral-700 text-slate-700 dark:text-neutral-300 hover:text-red-800 dark:hover:text-red-300 cursor-pointer shrink-0"
                             >
                               Quitar
                             </button>
@@ -3909,7 +4133,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         className={`px-3 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer ${
                           storeCategoryFilter === f.id
                             ? 'bg-[#E6002B] text-white font-bold'
-                            : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
+                            : 'bg-white dark:bg-neutral-900 text-slate-600 dark:text-neutral-400 hover:text-slate-950 dark:hover:text-white border border-slate-200 dark:border-neutral-800'
                         }`}
                       >
                         {f.label}
@@ -3917,13 +4141,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     ))}
                   </div>
                   <div className="relative w-full sm:w-64">
-                    <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Search className="w-3.5 h-3.5 text-slate-500 dark:text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={storeSearch}
                       onChange={(e) => setStoreSearch(e.target.value)}
                       placeholder="Buscar polera, chalina, deportivo..."
-                      className="w-full bg-neutral-950 border border-neutral-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-[#E6002B]"
+                      className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#E6002B]"
                     />
                   </div>
                 </div>
@@ -3942,13 +4166,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     .map((prod) => (
                       <div
                         key={prod.id}
-                        className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3 hover:border-neutral-700 transition-colors"
+                        className="p-4 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3 hover:border-slate-400 dark:hover:border-neutral-700 transition-colors"
                       >
                         <div className="flex flex-col sm:flex-row items-start gap-3">
                           {/* Product Photo with Upload and Delete Actions */}
                           <div className="flex flex-col items-center gap-1.5 shrink-0">
                             <label
-                              className="relative w-20 h-24 rounded-xl bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] border border-neutral-700 hover:border-[#E6002B] flex items-center justify-center p-1 overflow-hidden cursor-pointer transition-colors group shadow-inner"
+                              className="relative w-20 h-24 rounded-xl bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] border border-slate-300 dark:border-neutral-700 hover:border-[#E6002B] flex items-center justify-center p-1 overflow-hidden cursor-pointer transition-colors group shadow-inner"
                               title="Toca para subir o cambiar foto"
                             >
                               {prod.image ? (
@@ -3956,7 +4180,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               ) : (
                                 <div className="text-center p-1">
                                   <ShoppingBag className="w-6 h-6 text-[#E6002B] mx-auto mb-1" />
-                                  <span className="text-[8px] font-mono uppercase text-neutral-500 block leading-tight">Sin Foto</span>
+                                  <span className="text-[8px] font-mono uppercase text-slate-500 dark:text-neutral-500 block leading-tight">Sin Foto</span>
                                 </div>
                               )}
                               <span className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-[9px] text-white font-mono gap-0.5">
@@ -3972,7 +4196,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             </label>
 
                             <div className="flex items-center gap-1">
-                              <label className="px-2 py-0.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white rounded text-[10px] font-mono cursor-pointer flex items-center gap-1">
+                              <label className="px-2 py-0.5 bg-slate-100 dark:bg-neutral-800 hover:bg-slate-100 dark:hover:bg-neutral-700 text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white rounded text-[10px] font-mono cursor-pointer flex items-center gap-1">
                                 <Camera className="w-2.5 h-2.5 text-[#E6002B]" />
                                 <span>{prod.image ? 'Foto' : '+ Foto'}</span>
                                 <input
@@ -3986,7 +4210,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleRemoveProductPhoto(prod.id)}
-                                  className="p-1 bg-red-950/50 hover:bg-red-900/80 text-red-400 hover:text-white rounded text-[10px] cursor-pointer"
+                                  className="p-1 bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-900/80 text-red-700 dark:text-red-400 hover:text-slate-950 dark:hover:text-white rounded text-[10px] cursor-pointer"
                                   title="Quitar foto"
                                 >
                                   <Trash2 className="w-2.5 h-2.5" />
@@ -4006,12 +4230,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                   );
                                   onUpdateProducts(updated);
                                 }}
-                                className="w-full bg-neutral-950 border border-neutral-700 rounded px-2.5 py-1 text-xs font-bold text-white"
+                                className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded px-2.5 py-1 text-xs font-bold text-slate-900 dark:text-white"
                               />
                               <button
                                 type="button"
                                 onClick={() => handleDeleteProduct(prod.id)}
-                                className="w-7 h-7 rounded bg-red-950/40 hover:bg-red-900/60 border border-red-900/60 text-red-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                className="w-7 h-7 rounded bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:text-slate-950 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
                                 title="Eliminar producto"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -4020,7 +4244,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                               <div>
-                                <label className="text-[9px] font-mono text-neutral-500 block">Categoría</label>
+                                <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Categoría</label>
                                 <select
                                   value={prod.category}
                                   onChange={(e) => {
@@ -4029,7 +4253,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                     );
                                     onUpdateProducts(updated);
                                   }}
-                                  className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-1 text-xs text-white"
+                                  className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-1 text-xs text-slate-900 dark:text-white"
                                 >
                                   <option value="camisetas">Poleras</option>
                                   <option value="entrenamiento">Deportivos</option>
@@ -4039,7 +4263,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               </div>
 
                               <div>
-                                <label className="text-[9px] font-mono text-neutral-500 block">Precio (Bs.)</label>
+                                <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Precio (Bs.)</label>
                                 <input
                                   type="number"
                                   value={prod.price}
@@ -4049,12 +4273,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                     );
                                     onUpdateProducts(updated);
                                   }}
-                                  className="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs font-bold text-white font-mono text-right"
+                                  className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded px-2 py-1 text-xs font-bold text-slate-900 dark:text-white font-mono text-right"
                                 />
                               </div>
 
                               <div>
-                                <label className="text-[9px] font-mono text-neutral-500 block">Stock</label>
+                                <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Stock</label>
                                 <input
                                   type="number"
                                   value={prod.stock}
@@ -4064,14 +4288,14 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                     );
                                     onUpdateProducts(updated);
                                   }}
-                                  className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-1 text-xs text-white font-mono text-right"
+                                  className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-1 text-xs text-slate-900 dark:text-white font-mono text-right"
                                 />
                               </div>
                             </div>
 
                             <div className="grid grid-cols-2 gap-2">
                               <div>
-                                <label className="text-[9px] font-mono text-neutral-500 block">Badge / Distintivo</label>
+                                <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Badge / Distintivo</label>
                                 <input
                                   type="text"
                                   value={prod.badge || ''}
@@ -4082,12 +4306,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                     );
                                     onUpdateProducts(updated);
                                   }}
-                                  className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-0.5 text-[11px] text-neutral-300"
+                                  className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-0.5 text-[11px] text-slate-700 dark:text-neutral-300"
                                 />
                               </div>
 
                               <div>
-                                <label className="text-[9px] font-mono text-neutral-500 block">Talles</label>
+                                <label className="text-[9px] font-mono text-slate-500 dark:text-neutral-500 block">Talles</label>
                                 <input
                                   type="text"
                                   value={Array.isArray(prod.sizes) ? prod.sizes.join(', ') : ''}
@@ -4099,7 +4323,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                     );
                                     onUpdateProducts(updated);
                                   }}
-                                  className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-0.5 text-[11px] text-neutral-300 font-mono"
+                                  className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-0.5 text-[11px] text-slate-700 dark:text-neutral-300 font-mono"
                                 />
                               </div>
                             </div>
@@ -4117,7 +4341,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                 }}
                                 className="w-3.5 h-3.5 rounded text-[#E6002B] focus:ring-0 cursor-pointer"
                               />
-                              <span className="text-[11px] text-neutral-300">
+                              <span className="text-[11px] text-slate-700 dark:text-neutral-300">
                                 {prod.customizable
                                   ? 'Personalizable en 3D (Nombre y Número en espalda)'
                                   : 'Venta estándar por foto (Sin dorsal personalizable)'}
@@ -4135,7 +4359,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             );
                             onUpdateProducts(updated);
                           }}
-                          className="w-full bg-neutral-950 border border-neutral-800 rounded p-2 text-xs text-neutral-300 resize-none"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded p-2 text-xs text-slate-700 dark:text-neutral-300 resize-none"
                         />
                       </div>
                     ))}
@@ -4154,20 +4378,20 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB: NOTICIAS & BLOG */}
             {activeTab === 'news' && (
               <div className="space-y-6 max-w-5xl">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-neutral-800 gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 dark:border-neutral-800 gap-4">
                   <div>
-                    <h4 className="text-xl font-bold font-display text-white flex items-center gap-2">
+                    <h4 className="text-xl font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
                       <FileText className="w-5 h-5 text-[#E6002B]" />
                       <span>Noticias, Comunicados & Prensa Oficial ({news.length})</span>
                     </h4>
-                    <p className="text-xs text-neutral-400 mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5">
                       Publica artículos del Primer Plantel, informes de la escuela y comunicados oficiales.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => scrollToSection('noticias')}
-                      className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
                     >
                       <span>Ver en la página</span>
                       <ExternalLink className="w-3.5 h-3.5" />
@@ -4184,29 +4408,29 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                 {/* Form to add new article */}
                 {isAddingNews && (
-                  <form onSubmit={handleAddNews} className="p-5 bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
-                    <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                  <form onSubmit={handleAddNews} className="p-5 bg-white dark:bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
+                    <h5 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Plus className="w-4 h-4 text-[#E6002B]" />
                       <span>Publicar Nueva Noticia o Comunicado</span>
                     </h5>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="sm:col-span-2">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Titular de la Noticia</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Titular de la Noticia</label>
                         <input
                           type="text"
                           required
                           placeholder="Ej: Victoria histórica en el Complejo Social Litoral"
                           value={newNewsTitle}
                           onChange={(e) => setNewNewsTitle(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-bold"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-bold"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Categoría</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Categoría</label>
                         <select
                           value={newNewsCategory}
                           onChange={(e) => setNewNewsCategory(e.target.value as any)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         >
                           <option value="Primer Plantel">Primer Plantel</option>
                           <option value="Escuela Formativa">Escuela Formativa</option>
@@ -4215,50 +4439,50 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         </select>
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Fecha de Publicación</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Fecha de Publicación</label>
                         <input
                           type="text"
                           value={newNewsDate}
                           onChange={(e) => setNewNewsDate(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Tiempo de Lectura</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Tiempo de Lectura</label>
                         <input
                           type="text"
                           value={newNewsReadTime}
                           onChange={(e) => setNewNewsReadTime(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Autor</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Autor</label>
                         <input
                           type="text"
                           value={newNewsAuthor}
                           onChange={(e) => setNewNewsAuthor(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Resumen Breve (Bajada)</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Resumen Breve (Bajada)</label>
                         <textarea
                           rows={2}
                           placeholder="Resumen introductorio que aparece en la tarjeta..."
                           value={newNewsSummary}
                           onChange={(e) => setNewNewsSummary(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-3 text-xs text-white resize-none"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg p-3 text-xs text-slate-900 dark:text-white resize-none"
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Cuerpo Completo del Artículo (Separar párrafos con doble enter)</label>
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">Cuerpo Completo del Artículo (Separar párrafos con doble enter)</label>
                         <textarea
                           rows={4}
                           placeholder="Texto completo de la crónica o comunicado..."
                           value={newNewsContent}
                           onChange={(e) => setNewNewsContent(e.target.value)}
-                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-3 text-xs text-white resize-none leading-relaxed"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg p-3 text-xs text-slate-900 dark:text-white resize-none leading-relaxed"
                         />
                       </div>
                     </div>
@@ -4277,9 +4501,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   {news.map((art) => (
                     <div
                       key={art.id}
-                      className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3 hover:border-neutral-700 transition-colors"
+                      className="p-4 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3 hover:border-slate-400 dark:hover:border-neutral-700 transition-colors"
                     >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-neutral-800/80">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800/80">
                         <div className="flex-1">
                           <input
                             type="text"
@@ -4290,9 +4514,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               onUpdateNews(updated);
                             }}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-white mb-1"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white mb-1"
                           />
-                          <div className="flex items-center gap-2 text-[10px] font-mono text-neutral-400">
+                          <div className="flex items-center gap-2 text-[10px] font-mono text-slate-600 dark:text-neutral-400">
                             <span className="text-[#E6002B] font-bold uppercase">{art.category}</span>
                             <span>·</span>
                             <span>{art.date}</span>
@@ -4310,7 +4534,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               onUpdateNews(updated);
                             }}
-                            className="bg-neutral-950 border border-neutral-700 rounded-lg px-2.5 py-1 text-xs text-white"
+                            className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1 text-xs text-slate-900 dark:text-white"
                           >
                             <option value="Primer Plantel">Primer Plantel</option>
                             <option value="Escuela Formativa">Escuela Formativa</option>
@@ -4319,7 +4543,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           </select>
                           <button
                             onClick={() => handleDeleteNews(art.id)}
-                            className="w-8 h-8 rounded-lg bg-red-950/40 hover:bg-red-900/60 border border-red-900/60 text-red-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                            className="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-900/60 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 hover:text-slate-950 dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
                             title="Eliminar noticia"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -4329,7 +4553,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className="text-[9px] font-mono uppercase text-neutral-500 block mb-1">Fecha</label>
+                          <label className="text-[9px] font-mono uppercase text-slate-500 dark:text-neutral-500 block mb-1">Fecha</label>
                           <input
                             type="text"
                             value={art.date}
@@ -4339,11 +4563,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               onUpdateNews(updated);
                             }}
-                            className="w-full bg-neutral-950 border border-neutral-800 rounded px-2.5 py-1 text-xs text-white font-mono"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1 text-xs text-slate-900 dark:text-white font-mono"
                           />
                         </div>
                         <div>
-                          <label className="text-[9px] font-mono uppercase text-neutral-500 block mb-1">Tiempo de Lectura</label>
+                          <label className="text-[9px] font-mono uppercase text-slate-500 dark:text-neutral-500 block mb-1">Tiempo de Lectura</label>
                           <input
                             type="text"
                             value={art.readTime}
@@ -4353,11 +4577,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               onUpdateNews(updated);
                             }}
-                            className="w-full bg-neutral-950 border border-neutral-800 rounded px-2.5 py-1 text-xs text-white font-mono"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1 text-xs text-slate-900 dark:text-white font-mono"
                           />
                         </div>
                         <div>
-                          <label className="text-[9px] font-mono uppercase text-neutral-500 block mb-1">Autor</label>
+                          <label className="text-[9px] font-mono uppercase text-slate-500 dark:text-neutral-500 block mb-1">Autor</label>
                           <input
                             type="text"
                             value={art.author}
@@ -4367,13 +4591,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               );
                               onUpdateNews(updated);
                             }}
-                            className="w-full bg-neutral-950 border border-neutral-800 rounded px-2.5 py-1 text-xs text-white"
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1 text-xs text-slate-900 dark:text-white"
                           />
                         </div>
                       </div>
 
                       <div>
-                        <label className="text-[9px] font-mono uppercase text-neutral-500 block mb-1">Resumen</label>
+                        <label className="text-[9px] font-mono uppercase text-slate-500 dark:text-neutral-500 block mb-1">Resumen</label>
                         <textarea
                           rows={2}
                           value={art.summary}
@@ -4383,12 +4607,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             );
                             onUpdateNews(updated);
                           }}
-                          className="w-full bg-neutral-950 border border-neutral-800 rounded p-2 text-xs text-neutral-300 resize-none"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded p-2 text-xs text-slate-700 dark:text-neutral-300 resize-none"
                         />
                       </div>
 
                       <div>
-                        <label className="text-[9px] font-mono uppercase text-neutral-500 block mb-1">Párrafos de Contenido</label>
+                        <label className="text-[9px] font-mono uppercase text-slate-500 dark:text-neutral-500 block mb-1">Párrafos de Contenido</label>
                         <textarea
                           rows={3}
                           value={art.content.join('\n\n')}
@@ -4398,7 +4622,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             );
                             onUpdateNews(updated);
                           }}
-                          className="w-full bg-neutral-950 border border-neutral-800 rounded p-2 text-xs text-neutral-300 resize-none leading-relaxed"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded p-2 text-xs text-slate-700 dark:text-neutral-300 resize-none leading-relaxed"
                         />
                       </div>
                     </div>
@@ -4418,12 +4642,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB 9: LEADS & ALUMNOS PROSPECTOS */}
             {activeTab === 'leads' && (
               <div className="space-y-6 max-w-4xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800">
                   <div>
-                    <h4 className="text-lg font-bold font-display text-white">
+                    <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">
                       Registro de Prospectos de la Escuela ({leads.length})
                     </h4>
-                    <p className="text-xs text-neutral-400">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400">
                       Alumnos interesados registrados en el sitio web para pruebas o inscripción.
                     </p>
                   </div>
@@ -4436,14 +4660,14 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   </button>
                 </div>
 
-                <div className="overflow-x-auto rounded-xl border border-neutral-800 bg-neutral-900/40">
+                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/40">
                   {leads.length === 0 ? (
-                    <div className="p-8 text-center text-xs text-neutral-400">
+                    <div className="p-8 text-center text-xs text-slate-600 dark:text-neutral-400">
                       Todavía no hay prospectos registrados en Firestore. Cuando alguien envíe una inscripción o consulta en la web aparecerá aquí en tiempo real.
                     </div>
                   ) : (
                     <table className="w-full text-left text-xs min-w-[640px]">
-                      <thead className="bg-neutral-950/80 text-neutral-400 font-mono text-[10px] uppercase border-b border-neutral-800">
+                      <thead className="bg-slate-50 dark:bg-neutral-950/80 text-slate-600 dark:text-neutral-400 font-mono text-[10px] uppercase border-b border-slate-200 dark:border-neutral-800">
                         <tr>
                           <th className="p-3">Alumno</th>
                           <th className="p-3">Categoría</th>
@@ -4453,23 +4677,23 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           <th className="p-3 text-right">Acciones</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-neutral-800/60 font-sans">
+                      <tbody className="divide-y divide-slate-200 dark:divide-neutral-800/60 font-sans">
                         {leads.map((l) => {
                           const cleanPhone = l.parentPhone.replace(/[^0-9]/g, '');
                           return (
-                            <tr key={l.id} className="hover:bg-neutral-900/60 transition-colors">
-                              <td className="p-3 font-semibold text-white">{l.studentName}</td>
+                            <tr key={l.id} className="hover:bg-slate-100 dark:hover:bg-neutral-900/60 transition-colors">
+                              <td className="p-3 font-semibold text-slate-900 dark:text-white">{l.studentName}</td>
                               <td className="p-3 font-mono text-[#E6002B]">{l.ageCategory}</td>
-                              <td className="p-3 text-neutral-300">
+                              <td className="p-3 text-slate-700 dark:text-neutral-300">
                                 <div>{l.parentName}</div>
-                                <div className="text-[10px] font-mono text-neutral-500">{l.parentPhone}</div>
+                                <div className="text-[10px] font-mono text-slate-500 dark:text-neutral-500">{l.parentPhone}</div>
                               </td>
-                              <td className="p-3 text-neutral-400 text-[11px] max-w-[220px] truncate">{l.branch}</td>
+                              <td className="p-3 text-slate-600 dark:text-neutral-400 text-[11px] max-w-[220px] truncate">{l.branch}</td>
                               <td className="p-3">
                                 <select
                                   value={l.status}
                                   onChange={(e) => onUpdateLeadStatus(l.id, e.target.value as AcademyLead['status'])}
-                                  className="bg-neutral-950 border border-neutral-800 rounded px-2 py-1 text-[11px] text-white"
+                                  className="bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-1 text-[11px] text-slate-900 dark:text-white"
                                 >
                                   <option value="Nuevo">Nuevo</option>
                                   <option value="Contactado">Contactado</option>
@@ -4486,7 +4710,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                       )}`}
                                       target="_blank"
                                       rel="noopener noreferrer"
-                                      className="px-2 py-1 rounded bg-emerald-950/70 hover:bg-emerald-900/80 border border-emerald-700/60 text-emerald-300 text-[10px] font-mono"
+                                      className="px-2 py-1 rounded bg-emerald-50 dark:bg-emerald-950/70 hover:bg-emerald-100 dark:hover:bg-emerald-900/80 border border-emerald-200 dark:border-emerald-700/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-mono"
                                       title="Escribir por WhatsApp"
                                     >
                                       WhatsApp
@@ -4497,10 +4721,15 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                                       type="button"
                                       onClick={() => {
                                         playUiClick();
-                                        onDeleteLead(l.id);
-                                        triggerSaveNotification('Prospecto eliminado de Firestore');
+                                        setConfirmDelete({
+                                          label: `el prospecto de "${l.studentName}"`,
+                                          onConfirm: () => {
+                                            onDeleteLead(l.id);
+                                            triggerSaveNotification('Prospecto eliminado de Firestore');
+                                          },
+                                        });
                                       }}
-                                      className="p-1.5 rounded bg-red-950/40 hover:bg-red-900/60 border border-red-900/60 text-red-400 hover:text-white cursor-pointer"
+                                      className="p-1.5 rounded bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-900/60 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-white cursor-pointer"
                                       title="Eliminar prospecto"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />
@@ -4521,12 +4750,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB 10: BACKUP & RESTAURACIÓN JSON */}
             {activeTab === 'backup' && (
               <div className="space-y-6 max-w-4xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800">
                   <div>
-                    <h4 className="text-lg font-bold font-display text-white">
+                    <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">
                       Copia de Seguridad & Restauración Total
                     </h4>
-                    <p className="text-xs text-neutral-400">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400">
                       Descarga un archivo JSON con todos los datos y textos de la web, o restaura la configuración de fábrica.
                     </p>
                   </div>
@@ -4534,17 +4763,17 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   {/* Export */}
-                  <div className="p-5 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3">
-                    <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                  <div className="p-5 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3">
+                    <h5 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
                       <Download className="w-4 h-4 text-[#E6002B]" />
                       <span>Descargar Copia de Seguridad JSON</span>
                     </h5>
-                    <p className="text-xs text-neutral-400 leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 leading-relaxed">
                       Genera un respaldo instantáneo con todos tus textos, horarios en Bajo Següencoma, precios y partidos.
                     </p>
                     <button
                       onClick={handleDownloadBackup}
-                      className="px-5 py-2.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-white text-xs font-mono font-bold rounded-xl flex items-center gap-2 transition-all cursor-pointer"
+                      className="px-5 py-2.5 bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-300 dark:border-neutral-700 text-slate-900 dark:text-white text-xs font-mono font-bold rounded-xl flex items-center gap-2 transition-all cursor-pointer"
                     >
                       <Download className="w-4 h-4" />
                       <span>Descargar Archivo JSON</span>
@@ -4552,15 +4781,15 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   </div>
 
                   {/* Import */}
-                  <div className="p-5 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3">
-                    <h5 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Upload className="w-4 h-4 text-cyan-400" />
+                  <div className="p-5 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3">
+                    <h5 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Upload className="w-4 h-4 text-cyan-700 dark:text-cyan-400" />
                       <span>Restaurar desde Archivo JSON</span>
                     </h5>
-                    <p className="text-xs text-neutral-400 leading-relaxed">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 leading-relaxed">
                       Sube un archivo de copia de seguridad previamente exportado para recuperar todos los datos.
                     </p>
-                    <label className="inline-flex px-5 py-2.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-white text-xs font-mono font-bold rounded-xl items-center gap-2 transition-all cursor-pointer">
+                    <label className="inline-flex px-5 py-2.5 bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-300 dark:border-neutral-700 text-slate-900 dark:text-white text-xs font-mono font-bold rounded-xl items-center gap-2 transition-all cursor-pointer">
                       <Upload className="w-4 h-4" />
                       <span>Subir y Cargar JSON</span>
                       <input type="file" accept=".json" onChange={handleImportBackup} className="hidden" />
@@ -4569,20 +4798,27 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 </div>
 
                 {/* Reset to Factory Defaults */}
-                <div className="p-5 bg-red-950/20 border border-red-900/40 rounded-xl space-y-3">
-                  <h5 className="text-sm font-bold text-red-400 flex items-center gap-2">
+                <div className="p-5 bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 rounded-xl space-y-3">
+                  <h5 className="text-sm font-bold text-red-700 dark:text-red-400 flex items-center gap-2">
                     <RotateCcw className="w-4 h-4" />
                     <span>Restablecer Valores Predeterminados</span>
                   </h5>
-                  <p className="text-xs text-neutral-400 leading-relaxed">
+                  <p className="text-xs text-slate-600 dark:text-neutral-400 leading-relaxed">
                     Si deseas volver a la configuración original de fábrica con los horarios oficiales del Complejo Social Litoral, presiona este botón.
                   </p>
                   <button
+                    type="button"
                     onClick={() => {
-                      resetAllContent();
-                      triggerSaveNotification('Valores de fábrica restaurados');
+                      playUiClick();
+                      setConfirmDelete({
+                        label: 'todos tus textos personalizados y restablecer los valores de fábrica',
+                        onConfirm: () => {
+                          resetAllContent();
+                          triggerSaveNotification('Valores de fábrica restaurados');
+                        },
+                      });
                     }}
-                    className="px-5 py-2 bg-red-950 hover:bg-red-900 border border-red-800 text-red-200 text-xs font-mono font-bold rounded-xl transition-all cursor-pointer"
+                    className="px-5 py-2 bg-red-600 hover:bg-red-700 dark:bg-red-950 dark:hover:bg-red-900 border border-red-700 dark:border-red-800 text-white dark:text-red-200 text-xs font-mono font-bold rounded-xl transition-all cursor-pointer"
                   >
                     Restablecer de Fábrica
                   </button>
@@ -4593,19 +4829,19 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB: QUIÉNES SOMOS (MISIÓN, VISIÓN & PILARES) */}
             {activeTab === 'about' && (
               <div className="space-y-6">
-                <div className="border-b border-neutral-800 pb-4">
-                  <h4 className="text-xl font-bold font-display text-white flex items-center gap-2">
+                <div className="border-b border-slate-200 dark:border-neutral-800 pb-4">
+                  <h4 className="text-xl font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
                     <Compass className="w-5 h-5 text-[#E6002B]" />
                     <span>Quiénes Somos · Misión, Visión y Pilares</span>
                   </h4>
-                  <p className="text-xs text-neutral-400 mt-1">
+                  <p className="text-xs text-slate-600 dark:text-neutral-400 mt-1">
                     Edita la identidad institucional, la Misión, la Visión y los 4 pilares de formación integral visibles en la sección Quiénes Somos.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1.5">
+                    <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1.5">
                       Subtítulo Superior (Kicker)
                     </label>
                     <input
@@ -4615,11 +4851,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         updateAboutUs({ kicker: e.target.value });
                         triggerSaveNotification('Identidad actualizada');
                       }}
-                      className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-[#E6002B]"
+                      className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl px-4 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
                     />
                   </div>
                   <div>
-                    <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1.5">
+                    <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1.5">
                       Titular Principal
                     </label>
                     <input
@@ -4629,13 +4865,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         updateAboutUs({ title: e.target.value });
                         triggerSaveNotification('Titular actualizado');
                       }}
-                      className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-[#E6002B]"
+                      className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl px-4 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1.5">
+                  <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1.5">
                     Descripción Introductoria
                   </label>
                   <textarea
@@ -4645,12 +4881,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       updateAboutUs({ subtitle: e.target.value });
                       triggerSaveNotification('Descripción actualizada');
                     }}
-                    className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-[#E6002B] resize-none"
+                    className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl px-4 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B] resize-none"
                   />
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="p-5 bg-neutral-900/60 border border-neutral-800 rounded-2xl space-y-3">
+                  <div className="p-5 bg-white dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-2xl space-y-3">
                     <label className="text-xs font-mono uppercase text-[#E6002B] font-bold block">
                       01 · Misión del Club
                     </label>
@@ -4661,11 +4897,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         updateAboutUs({ missionBody: e.target.value });
                         triggerSaveNotification('Misión actualizada');
                       }}
-                      className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-3 text-xs text-white leading-relaxed focus:outline-none focus:border-[#E6002B]"
+                      className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-xl px-4 py-3 text-xs text-slate-900 dark:text-white leading-relaxed focus:outline-none focus:border-[#E6002B]"
                     />
                   </div>
 
-                  <div className="p-5 bg-neutral-900/60 border border-neutral-800 rounded-2xl space-y-3">
+                  <div className="p-5 bg-white dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-2xl space-y-3">
                     <label className="text-xs font-mono uppercase text-[#E6002B] font-bold block">
                       02 · Visión del Club
                     </label>
@@ -4676,18 +4912,18 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         updateAboutUs({ visionBody: e.target.value });
                         triggerSaveNotification('Visión actualizada');
                       }}
-                      className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-3 text-xs text-white leading-relaxed focus:outline-none focus:border-[#E6002B]"
+                      className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-xl px-4 py-3 text-xs text-slate-900 dark:text-white leading-relaxed focus:outline-none focus:border-[#E6002B]"
                     />
                   </div>
                 </div>
 
                 <div className="space-y-3">
-                  <span className="text-xs font-mono uppercase text-neutral-400 font-bold block">
+                  <span className="text-xs font-mono uppercase text-slate-600 dark:text-neutral-400 font-bold block">
                     Pilares de Desarrollo Integral
                   </span>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {content.aboutUs.pillars.map((pillar, idx) => (
-                      <div key={pillar.id} className="p-4 bg-neutral-900/50 border border-neutral-800 rounded-xl space-y-2">
+                      <div key={pillar.id} className="p-4 bg-white dark:bg-neutral-900/50 border border-slate-200 dark:border-neutral-800 rounded-xl space-y-2">
                         <input
                           type="text"
                           value={pillar.title}
@@ -4698,7 +4934,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             updateAboutUs({ pillars: updated });
                             triggerSaveNotification('Pilar actualizado');
                           }}
-                          className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-[#E6002B]"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
                         />
                         <textarea
                           rows={2}
@@ -4710,7 +4946,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             updateAboutUs({ pillars: updated });
                             triggerSaveNotification('Descripción del pilar actualizada');
                           }}
-                          className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-1.5 text-xs text-neutral-300 focus:outline-none focus:border-[#E6002B] resize-none"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg px-3 py-1.5 text-xs text-slate-700 dark:text-neutral-300 focus:outline-none focus:border-[#E6002B] resize-none"
                         />
                       </div>
                     ))}
@@ -4722,26 +4958,26 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             {/* TAB: EQUIPO & MARKETING (ACCESOS GOOGLE) */}
             {activeTab === 'team' && (
               <div className="space-y-6">
-                <div className="border-b border-neutral-800 pb-4">
-                  <h4 className="text-xl font-bold font-display text-white flex items-center gap-2">
+                <div className="border-b border-slate-200 dark:border-neutral-800 pb-4">
+                  <h4 className="text-xl font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
                     <Shield className="w-5 h-5 text-[#E6002B]" />
                     <span>Equipo & Marketing · Accesos Autorizados</span>
                   </h4>
-                  <p className="text-xs text-neutral-400 mt-1">
+                  <p className="text-xs text-slate-600 dark:text-neutral-400 mt-1">
                     Agrega los correos Google de tu equipo de marketing para que puedan iniciar sesión con su propia cuenta y editar la página en tiempo real.
                   </p>
                 </div>
 
                 {/* Propietario Principal */}
-                <div className="p-4 bg-neutral-900/70 border border-neutral-800 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+                <div className="p-4 bg-white dark:bg-neutral-900/70 border border-slate-200 dark:border-neutral-800 rounded-2xl flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-bold text-white">{ADMIN_EMAIL}</span>
-                      <span className="px-2 py-0.5 text-[10px] font-mono uppercase rounded-md bg-[#E6002B]/20 text-[#ff4d6d] border border-[#E6002B]/40 font-bold">
+                      <span className="text-sm font-bold text-slate-900 dark:text-white">{ADMIN_EMAIL}</span>
+                      <span className="px-2 py-0.5 text-[10px] font-mono uppercase rounded-md bg-red-50 dark:bg-[#E6002B]/20 text-[#ff4d6d] border border-[#E6002B]/40 font-bold">
                         Propietario Principal
                       </span>
                     </div>
-                    <p className="text-xs text-neutral-400 mt-0.5">
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5">
                       Control total del club y único autorizado para agregar o revocar cuentas del equipo.
                     </p>
                   </div>
@@ -4751,14 +4987,14 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 {isOwner ? (
                   <form
                     onSubmit={handleAddTeamMember}
-                    className="p-5 bg-neutral-900/60 border border-neutral-800 rounded-2xl space-y-4"
+                    className="p-5 bg-white dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-2xl space-y-4"
                   >
                     <h5 className="text-xs font-mono uppercase text-[#E6002B] font-bold">
                       Autorizar nuevo correo de Marketing o Admin
                     </h5>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                           Nombre
                         </label>
                         <input
@@ -4768,11 +5004,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           placeholder="Ej. Ana Pérez (Marketing)"
                           maxLength={100}
                           required
-                          className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#E6002B]"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                           Correo de Google
                         </label>
                         <input
@@ -4782,11 +5018,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           placeholder="marketing@gmail.com"
                           maxLength={254}
                           required
-                          className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#E6002B]"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
                         />
                       </div>
                       <div>
-                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                        <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                           Rol
                         </label>
                         <select
@@ -4794,7 +5030,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           onChange={(e) =>
                             setNewAdminRole(e.target.value === 'admin' ? 'admin' : 'marketing')
                           }
-                          className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#E6002B]"
+                          className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
                         >
                           <option value="marketing">Marketing / Editor Web</option>
                           <option value="admin">Administrador</option>
@@ -4802,7 +5038,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       </div>
                     </div>
                     <div className="flex items-center justify-between gap-4 pt-1">
-                      <p className="text-[11px] text-neutral-400">
+                      <p className="text-[11px] text-slate-600 dark:text-neutral-400">
                         Esa persona podrá entrar al botón Admin usando su propio correo Google sin compartir contraseñas.
                       </p>
                       <button
@@ -4816,18 +5052,18 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     </div>
                   </form>
                 ) : (
-                  <div className="p-4 bg-neutral-900/50 border border-neutral-800 rounded-xl text-xs text-neutral-400">
+                  <div className="p-4 bg-white dark:bg-neutral-900/50 border border-slate-200 dark:border-neutral-800 rounded-xl text-xs text-slate-600 dark:text-neutral-400">
                     Solo el propietario principal ({ADMIN_EMAIL}) puede agregar o revocar cuentas del equipo.
                   </div>
                 )}
 
                 {/* Lista de miembros autorizados */}
                 <div className="space-y-3">
-                  <span className="text-xs font-mono uppercase text-neutral-400 font-bold block">
+                  <span className="text-xs font-mono uppercase text-slate-600 dark:text-neutral-400 font-bold block">
                     Miembros Autorizados ({teamAdmins.length})
                   </span>
                   {teamAdmins.length === 0 ? (
-                    <div className="p-6 text-center bg-neutral-900/40 border border-dashed border-neutral-800 rounded-2xl text-xs text-neutral-400">
+                    <div className="p-6 text-center bg-white dark:bg-neutral-900/40 border border-dashed border-slate-200 dark:border-neutral-800 rounded-2xl text-xs text-slate-600 dark:text-neutral-400">
                       Todavía no hay correos adicionales de marketing. Agrega el primero arriba cuando quieras dar acceso.
                     </div>
                   ) : (
@@ -4835,23 +5071,23 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       {teamAdmins.map((member) => (
                         <div
                           key={member.email}
-                          className="p-4 bg-neutral-900/60 border border-neutral-800 rounded-xl flex flex-wrap items-center justify-between gap-3"
+                          className="p-4 bg-white dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-xl flex flex-wrap items-center justify-between gap-3"
                         >
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="text-sm font-bold text-white">{member.name}</span>
-                              <span className="px-2 py-0.5 text-[10px] font-mono uppercase rounded-md bg-neutral-800 text-neutral-300 border border-neutral-700">
+                              <span className="text-sm font-bold text-slate-900 dark:text-white">{member.name}</span>
+                              <span className="px-2 py-0.5 text-[10px] font-mono uppercase rounded-md bg-slate-100 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300 border border-slate-300 dark:border-neutral-700">
                                 {member.role === 'marketing' ? 'Marketing' : 'Admin'}
                               </span>
                             </div>
-                            <p className="text-xs text-neutral-400 mt-0.5">{member.email}</p>
+                            <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5">{member.email}</p>
                           </div>
                           {isOwner && (
                             <button
                               type="button"
                               disabled={teamBusy}
                               onClick={() => handleRemoveTeamMember(member.email)}
-                              className="px-3 py-1.5 bg-red-950/60 hover:bg-red-900/80 border border-red-800/70 text-red-200 text-xs font-semibold rounded-lg flex items-center gap-1.5 cursor-pointer transition-all"
+                              className="px-3 py-1.5 bg-red-50 dark:bg-red-950/60 hover:bg-red-100 dark:hover:bg-red-900/80 border border-red-200 dark:border-red-800/70 text-red-700 dark:text-red-200 text-xs font-semibold rounded-lg flex items-center gap-1.5 cursor-pointer transition-all"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>Quitar acceso</span>
@@ -4885,19 +5121,19 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-[#0E0E12] border border-neutral-700 rounded-2xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95"
+            className="w-full max-w-sm bg-white dark:bg-[#0E0E12] border border-slate-300 dark:border-neutral-700 rounded-2xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95"
           >
-            <h4 className="text-lg font-bold font-display text-white">
+            <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">
               Confirmar Eliminación
             </h4>
-            <p className="text-xs text-neutral-300 leading-relaxed">
+            <p className="text-xs text-slate-700 dark:text-neutral-300 leading-relaxed">
               ¿Seguro que deseas eliminar {confirmDelete.label}? Esta acción se sincronizará con Firestore inmediatamente.
             </p>
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setConfirmDelete(null)}
-                className="flex-1 py-2.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 text-xs font-semibold rounded-xl cursor-pointer"
+                className="flex-1 py-2.5 bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 border border-slate-300 dark:border-neutral-700 text-slate-700 dark:text-neutral-300 text-xs font-semibold rounded-xl cursor-pointer"
               >
                 Cancelar
               </button>

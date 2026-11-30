@@ -186,11 +186,15 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenStore }) => {
 
                 <div className="flex items-center gap-3 text-right">
                   <div>
-                    <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">DEP. CENTRAL</h4>
-                    <span className="text-[11px] text-slate-500 dark:text-neutral-400">Visitante</span>
+                    <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white uppercase">
+                      {nextMatch.opponent}
+                    </h4>
+                    <span className="text-[11px] text-slate-500 dark:text-neutral-400">
+                      {nextMatch.isHome ? 'Visitante' : 'Local'}
+                    </span>
                   </div>
                   <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-neutral-900 border border-slate-300 dark:border-neutral-700 flex items-center justify-center font-display font-black text-xl text-slate-700 dark:text-neutral-300">
-                    DCE
+                    {nextMatch.opponentShort}
                   </div>
                 </div>
               </div>

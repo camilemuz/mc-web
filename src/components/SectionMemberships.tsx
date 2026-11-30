@@ -170,7 +170,7 @@ export const SectionMemberships: React.FC = () => {
               <div>
                 <Magnetic strength={0.2} className="w-full">
                   <a
-                    href="#contacto"
+                    href="#escuela"
                     onClick={playUiClick}
                     className={`w-full py-3 px-4 rounded-xl text-xs font-mono uppercase tracking-wider font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                       plan.featured
