@@ -4,12 +4,25 @@ import {
   doc,
   onSnapshot,
   setDoc,
+  updateDoc,
   deleteDoc,
   serverTimestamp,
 } from 'firebase/firestore';
 import { Match, Product, Player, NewsArticle, AcademyLead, MatchEvent, ClubEvent } from '../types';
 import { playUiClick, playGoalCheer } from '../utils/soundEffects';
-import { useSiteContent, SquadItem, MethodStep, MethodMetric, StaffMember, MembershipPlan, FaqItem, ClubInfo, HeroPlayer } from '../utils/ContentContext';
+import {
+  useSiteContent,
+  SquadItem,
+  MethodStep,
+  MethodMetric,
+  StaffMember,
+  MembershipPlan,
+  FaqItem,
+  ClubInfo,
+  HeroPlayer,
+  ClubBranch,
+  SyncStatus,
+} from '../utils/ContentContext';
 import { useTheme } from '../utils/ThemeContext';
 import { useAuth } from '../utils/AuthContext';
 import {
@@ -75,6 +88,9 @@ interface AdminCMSModalProps {
   onUpdatePlayers: (updated: Player[]) => void;
   leads: AcademyLead[];
   onUpdateLeadStatus: (leadId: string, status: AcademyLead['status']) => void;
+  onDeleteLead?: (leadId: string) => void;
+  cloudSyncState?: SyncStatus;
+  cloudSyncError?: string | null;
 }
 
 type CMSTab =
@@ -117,10 +133,14 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   players,
   onUpdatePlayers,
   leads,
-  onUpdateLeadStatus
+  onUpdateLeadStatus,
+  onDeleteLead,
+  cloudSyncState = 'idle',
+  cloudSyncError = null,
 }) => {
   const {
     content,
+    contentSyncState,
     updateHero,
     updateAboutUs,
     updateHeroPlayers,
@@ -133,6 +153,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     updateDomains,
     updateClaims,
     updateClubInfo,
+    updateBranches,
     updateEvents,
     resetAllContent,
     exportContentJson,
@@ -140,7 +161,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   } = useSiteContent();
 
   const { theme, toggleTheme } = useTheme();
-  const { user, isOwner } = useAuth();
+  const { user, isOwner, userRole } = useAuth();
   const [activeTab, setActiveTab] = useState<CMSTab>('hero');
   const [searchTerm, setSearchTerm] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -197,17 +218,26 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     }
     setTeamBusy(true);
     try {
-      await setDoc(doc(db, 'admins', email), {
-        email,
-        name,
-        role: newAdminRole,
-        addedBy: user.email.trim().toLowerCase(),
-        createdAt: serverTimestamp(),
-      });
+      const existingMember = teamAdmins.find((m) => m.email.toLowerCase() === email);
+      if (existingMember) {
+        await updateDoc(doc(db, 'admins', email), {
+          name,
+          role: newAdminRole,
+        });
+        triggerSaveNotification(`Rol actualizado para ${email}`);
+      } else {
+        await setDoc(doc(db, 'admins', email), {
+          email,
+          name,
+          role: newAdminRole,
+          addedBy: user.email.trim().toLowerCase(),
+          createdAt: serverTimestamp(),
+        });
+        triggerSaveNotification(`Acceso autorizado para ${email}`);
+      }
       setNewAdminEmail('');
       setNewAdminName('');
       setNewAdminRole('marketing');
-      triggerSaveNotification(`Acceso autorizado para ${email}`);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `admins/${email}`, false);
       triggerSaveNotification('No se pudo autorizar el correo. Verifica las reglas de Firestore.');
@@ -263,9 +293,23 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   const [newEventCategory, setNewEventCategory] = useState<ClubEvent['category']>('Primer Plantel');
   const [newEventDate, setNewEventDate] = useState('24 Octubre, 2026');
   const [newEventTime, setNewEventTime] = useState('15:30');
-  const [newEventLocation, setNewEventLocation] = useState('Complejo Deportivo Social Litoral, Bajo Següencoma');
+  const [newEventLocation, setNewEventLocation] = useState(
+    content.branches?.[0]?.address || 'Alto Obrajes, La Paz, Bolivia'
+  );
   const [newEventDesc, setNewEventDesc] = useState('');
   const [newEventRegOpen, setNewEventRegOpen] = useState(true);
+
+  // Branches (Sucursales) Form State — accessible to BOTH Admin & Marketing
+  const [isAddingBranch, setIsAddingBranch] = useState(false);
+  const [newBranchName, setNewBranchName] = useState('');
+  const [newBranchZone, setNewBranchZone] = useState('');
+  const [newBranchAddress, setNewBranchAddress] = useState('');
+  const [newBranchSchedule1, setNewBranchSchedule1] = useState('Sub 7 a Sub 13: 15:00 a 16:30');
+  const [newBranchSchedule2, setNewBranchSchedule2] = useState('Sub 15 a Sub 19: 16:30 a 18:00');
+  const [newBranchDaysNote, setNewBranchDaysNote] = useState('¡Iniciamos desde el miércoles!');
+  const [newBranchStatusBadge, setNewBranchStatusBadge] = useState('Nueva · Activa');
+  const [newBranchMapsUrl, setNewBranchMapsUrl] = useState('');
+  const [newBranchActive, setNewBranchActive] = useState(true);
 
   // Hero Players (3D Figures) Form State
   const [isAddingHeroPlayer, setIsAddingHeroPlayer] = useState(false);
@@ -488,6 +532,84 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     setTimeout(() => setSavedNotice(null), 2500);
   };
 
+  // Branches (Sucursales) CRUD Handlers — Available to BOTH Admin & Marketing
+  const branchesList = content.branches || [];
+
+  const handleAddBranch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = newBranchName.trim();
+    const cleanZone = newBranchZone.trim();
+    if (!cleanName || !cleanZone) {
+      triggerSaveNotification('Ingresa el nombre y la zona de la sucursal');
+      return;
+    }
+    playUiClick();
+    const fallbackMaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      `${cleanName}, ${cleanZone}, La Paz, Bolivia`
+    )}`;
+    const newBranch: ClubBranch = {
+      id: `branch-${Date.now()}`,
+      name: cleanName,
+      zone: cleanZone,
+      address: newBranchAddress.trim() || `${cleanName}, ${cleanZone}, La Paz, Bolivia`,
+      scheduleGroup1: newBranchSchedule1.trim() || 'Sub 7 a Sub 13: 15:00 a 16:30',
+      scheduleGroup2: newBranchSchedule2.trim() || 'Sub 15 a Sub 19: 16:30 a 18:00',
+      daysNote: newBranchDaysNote.trim(),
+      statusBadge: newBranchStatusBadge.trim() || (newBranchActive ? 'Sede Activa' : 'Pausada'),
+      mapsUrl: newBranchMapsUrl.trim() || fallbackMaps,
+      mapQuery: `${cleanZone}, La Paz, Bolivia`,
+      active: newBranchActive,
+      isPrimary: branchesList.length === 0,
+    };
+    updateBranches([...branchesList, newBranch]);
+    setNewBranchName('');
+    setNewBranchZone('');
+    setNewBranchAddress('');
+    setNewBranchDaysNote('¡Iniciamos desde el miércoles!');
+    setNewBranchStatusBadge('Nueva · Activa');
+    setNewBranchMapsUrl('');
+    setNewBranchActive(true);
+    setIsAddingBranch(false);
+    triggerSaveNotification('¡Nueva sucursal creada y publicada en tiempo real!');
+  };
+
+  const handleUpdateBranch = (id: string, patch: Partial<ClubBranch>) => {
+    const updated = branchesList.map((b) => (b.id === id ? { ...b, ...patch } : b));
+    updateBranches(updated);
+  };
+
+  const handleSetPrimaryBranch = (id: string) => {
+    playUiClick();
+    const updated = branchesList.map((b) => ({
+      ...b,
+      isPrimary: b.id === id,
+      active: b.id === id ? true : b.active,
+    }));
+    updateBranches(updated);
+    triggerSaveNotification('Sucursal principal actualizada');
+  };
+
+  const handleMoveBranch = (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= branchesList.length) return;
+    playUiClick();
+    const copy = [...branchesList];
+    const [moved] = copy.splice(index, 1);
+    copy.splice(targetIdx, 0, moved);
+    updateBranches(copy);
+  };
+
+  const handleDeleteBranch = (id: string) => {
+    playUiClick();
+    if (branchesList.length <= 1) {
+      triggerSaveNotification('Debe existir al menos 1 sucursal activa en la plataforma');
+      return;
+    }
+    const updated = branchesList.filter((b) => b.id !== id);
+    updateBranches(updated);
+    triggerSaveNotification('Sucursal eliminada correctamente');
+  };
+
   // Calendar Event Handlers
   const handleAddCalendarEvent = (e: React.FormEvent) => {
     e.preventDefault();
@@ -683,7 +805,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   const tabsConfig: { id: CMSTab; label: string; icon: any; category: string }[] = [
     { id: 'hero', label: 'Hero & Portada', icon: Sparkles, category: 'Diseño & Textos' },
     { id: 'about', label: 'Quiénes Somos (Misión/Visión)', icon: Compass, category: 'Diseño & Textos' },
-    { id: 'location', label: 'Sede & Horarios', icon: MapPin, category: 'Diseño & Textos' },
+    { id: 'location', label: `Sucursales (${branchesList.length})`, icon: MapPin, category: 'Diseño & Textos' },
     { id: 'squads', label: 'Categorías & Plantel', icon: Trophy, category: 'Deportes' },
     { id: 'match', label: 'Match Center en Vivo', icon: Radio, category: 'Deportes' },
     { id: 'calendar', label: 'Agenda & Calendario', icon: Calendar, category: 'Deportes' },
@@ -756,15 +878,44 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
           </div>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h3 className="text-sm sm:text-lg font-bold font-display text-white truncate">
                 <span className="sm:hidden">PANEL ADMIN CMS</span>
                 <span className="hidden sm:inline">PANEL ADMINISTRADOR & CMS TOTAL</span>
               </h3>
-              <span className="px-2 py-0.5 rounded bg-emerald-950/80 border border-emerald-800/60 text-[10px] font-bold text-emerald-400 uppercase hidden xl:inline-flex items-center gap-1 shrink-0">
-                <Shield className="w-2.5 h-2.5 text-emerald-400" />
-                <span>Tiempo Real</span>
+              <span className="px-2 py-0.5 rounded bg-[#E6002B]/20 border border-[#E6002B]/40 text-[10px] font-bold text-[#FF3355] uppercase hidden sm:inline-flex items-center gap-1 shrink-0">
+                <Shield className="w-2.5 h-2.5" />
+                <span>{userRole === 'owner' ? 'Propietario' : userRole === 'marketing' ? 'Marketing' : 'Admin'}</span>
               </span>
+              {(() => {
+                const effectiveSync: SyncStatus =
+                  cloudSyncState === 'error' || contentSyncState === 'error'
+                    ? 'error'
+                    : cloudSyncState === 'saving' || contentSyncState === 'saving'
+                    ? 'saving'
+                    : 'saved';
+                return (
+                  <span
+                    title={cloudSyncError || undefined}
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase hidden xl:inline-flex items-center gap-1 shrink-0 border ${
+                      effectiveSync === 'error'
+                        ? 'bg-red-950/80 border-red-700 text-red-300'
+                        : effectiveSync === 'saving'
+                        ? 'bg-amber-950/80 border-amber-700 text-amber-300'
+                        : 'bg-emerald-950/80 border-emerald-800/60 text-emerald-400'
+                    }`}
+                  >
+                    <Activity className="w-2.5 h-2.5" />
+                    <span>
+                      {effectiveSync === 'error'
+                        ? 'Error BD'
+                        : effectiveSync === 'saving'
+                        ? 'Guardando BD...'
+                        : 'Sincronizado BD'}
+                    </span>
+                  </span>
+                );
+              })()}
             </div>
             <p className="hidden md:block text-xs text-neutral-400 truncate">
               Edita textos, horarios, categorías, resultados, jugadores, noticias y mapa en tiempo real.
@@ -1001,16 +1152,24 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             })}
           </div>
 
-          {/* Quick Sede Location Preview Pill in Sidebar */}
-          <div className="p-3 border-t border-neutral-800/80 bg-neutral-950/60 text-[11px] font-mono shrink-0">
-            <div className="flex items-center gap-1.5 text-neutral-400 mb-1">
-              <MapPin className="w-3.5 h-3.5 text-[#E6002B]" />
-              <span className="text-white font-bold">Complejo Social Litoral</span>
-            </div>
-            <span className="text-neutral-500 text-[10px] block">
-              Bajo Següencoma · Sub 7-13 & Sub 15-19
-            </span>
-          </div>
+          {/* Quick Sucursales Preview Pill in Sidebar */}
+          {(() => {
+            const activeBranches = branchesList.filter((b) => b.active);
+            const shown = activeBranches.length > 0 ? activeBranches : branchesList;
+            return (
+              <div className="p-3 border-t border-neutral-800/80 bg-neutral-950/60 text-[11px] font-mono shrink-0">
+                <div className="flex items-center gap-1.5 text-neutral-400 mb-1">
+                  <MapPin className="w-3.5 h-3.5 text-[#E6002B] shrink-0" />
+                  <span className="text-white font-bold truncate">
+                    {activeBranches.length} {activeBranches.length === 1 ? 'Sucursal Activa' : 'Sucursales Activas'}
+                  </span>
+                </div>
+                <span className="text-neutral-500 text-[10px] block truncate">
+                  {shown.map((b) => b.zone).join(' · ') || 'Sin sedes'}
+                </span>
+              </div>
+            );
+          })()}
         </aside>
 
         {/* Right Main Content Pane - Native Window Scroll */}
@@ -1449,127 +1608,386 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
               </div>
             )}
 
-            {/* TAB 2: SEDE & HORARIOS (BAJO SEGUENCOMA) */}
+            {/* TAB 2: SUCURSALES / SEDES & HORARIOS (ADMIN & MARKETING) */}
             {activeTab === 'location' && (
-              <div className="space-y-6 max-w-4xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+              <div className="space-y-6 max-w-5xl">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-neutral-800 gap-4">
                   <div>
-                    <h4 className="text-lg font-bold font-display text-white">
-                      Sede Oficial de Entrenamiento & Horarios
+                    <h4 className="text-xl font-bold font-display text-white flex items-center gap-2">
+                      <MapPin className="w-5 h-5 text-[#E6002B]" />
+                      <span>Sucursales, Sedes & Horarios ({branchesList.length})</span>
                     </h4>
-                    <p className="text-xs text-neutral-400">
-                      Gestiona la ubicación en Bajo Següencoma, los enlaces de Google Maps y los turnos de entrenamiento.
+                    <p className="text-xs text-neutral-400 mt-0.5">
+                      Tanto Administración como Marketing pueden crear nuevas sucursales, editar horarios, pausar o actualizar sedes en tiempo real (Alto Obrajes, Achumani, Litoral y futuras sedes).
                     </p>
                   </div>
-                  <button
-                    onClick={() => scrollToSection('contacto')}
-                    className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
-                  >
-                    <span>Ver en la página</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => scrollToSection('contacto')}
+                      className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800 cursor-pointer"
+                    >
+                      <span>Ver en la página</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playUiClick();
+                        setIsAddingBranch(!isAddingBranch);
+                      }}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#E6002B] hover:bg-[#FF1A40] text-xs font-mono font-bold text-white flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>{isAddingBranch ? 'Cancelar' : 'Nueva Sucursal'}</span>
+                    </button>
+                  </div>
                 </div>
 
+                {/* Collapsible Form to Create a New Branch */}
+                {isAddingBranch && (
+                  <form onSubmit={handleAddBranch} className="p-5 bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
+                    <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Plus className="w-4 h-4 text-[#E6002B]" />
+                      <span>Crear Nueva Sucursal / Sede</span>
+                    </h5>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                          Nombre de la Sucursal *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ej: Sede Sopocachi / Sede Alto Obrajes"
+                          value={newBranchName}
+                          onChange={(e) => setNewBranchName(e.target.value)}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-bold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                          Zona / Barrio *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ej: Alto Obrajes / Achumani / Miraflores"
+                          value={newBranchZone}
+                          onChange={(e) => setNewBranchZone(e.target.value)}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                          Dirección o Cancha
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej: Cancha Polifuncional Alto Obrajes, Sector A, La Paz"
+                          value={newBranchAddress}
+                          onChange={(e) => setNewBranchAddress(e.target.value)}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                          Etiqueta de Estado (Badge)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej: Nueva · Inicia Miércoles"
+                          value={newBranchStatusBadge}
+                          onChange={(e) => setNewBranchStatusBadge(e.target.value)}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-[#E6002B] font-mono font-bold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                          Nota de Inicio / Días
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej: ¡Iniciamos desde el miércoles!"
+                          value={newBranchDaysNote}
+                          onChange={(e) => setNewBranchDaysNote(e.target.value)}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-emerald-400 font-semibold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                          Horario Grupo 1 (Sub 7 a Sub 13)
+                        </label>
+                        <input
+                          type="text"
+                          value={newBranchSchedule1}
+                          onChange={(e) => setNewBranchSchedule1(e.target.value)}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                          Horario Grupo 2 (Sub 15 a Sub 19)
+                        </label>
+                        <input
+                          type="text"
+                          value={newBranchSchedule2}
+                          onChange={(e) => setNewBranchSchedule2(e.target.value)}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">
+                          Enlace de Google Maps (opcional — se genera automáticamente si queda vacío)
+                        </label>
+                        <input
+                          type="url"
+                          placeholder="https://www.google.com/maps/..."
+                          value={newBranchMapsUrl}
+                          onChange={(e) => setNewBranchMapsUrl(e.target.value)}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-cyan-400 font-mono"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2 flex items-center gap-2">
+                        <input
+                          id="new-branch-active"
+                          type="checkbox"
+                          checked={newBranchActive}
+                          onChange={(e) => setNewBranchActive(e.target.checked)}
+                          className="w-4 h-4 rounded text-[#E6002B] cursor-pointer"
+                        />
+                        <label htmlFor="new-branch-active" className="text-xs text-neutral-300 cursor-pointer">
+                          Sucursal activa y visible al público inmediatamente
+                        </label>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Publicar Sucursal en Vivo</span>
+                    </button>
+                  </form>
+                )}
+
+                {/* Branches List CRUD Cards */}
+                <div className="space-y-4">
+                  {branchesList.map((branch, idx) => (
+                    <div
+                      key={branch.id}
+                      className={`p-5 rounded-2xl border space-y-4 transition-colors ${
+                        branch.active
+                          ? 'bg-neutral-900/60 border-neutral-800 hover:border-neutral-700'
+                          : 'bg-neutral-950/60 border-neutral-800/50 opacity-75'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800/80">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="text-xs font-mono font-bold text-[#E6002B]">#{idx + 1}</span>
+                          <span className="text-sm font-bold text-white truncate">{branch.name}</span>
+                          {branch.isPrimary && (
+                            <span className="px-2 py-0.5 rounded bg-[#E6002B]/20 border border-[#E6002B]/40 text-[10px] font-mono font-bold text-[#FF3355] uppercase">
+                              Principal
+                            </span>
+                          )}
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase border ${
+                              branch.active
+                                ? 'bg-emerald-950/70 border-emerald-700/60 text-emerald-400'
+                                : 'bg-neutral-900 border-neutral-700 text-neutral-400'
+                            }`}
+                          >
+                            {branch.active ? 'Activa' : 'Pausada'}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => handleMoveBranch(idx, -1)}
+                            className="p-1.5 rounded-lg bg-neutral-950 hover:bg-neutral-800 disabled:opacity-30 border border-neutral-800 text-neutral-300 cursor-pointer"
+                            title="Subir orden"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === branchesList.length - 1}
+                            onClick={() => handleMoveBranch(idx, 1)}
+                            className="p-1.5 rounded-lg bg-neutral-950 hover:bg-neutral-800 disabled:opacity-30 border border-neutral-800 text-neutral-300 cursor-pointer"
+                            title="Bajar orden"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          {!branch.isPrimary && (
+                            <button
+                              type="button"
+                              onClick={() => handleSetPrimaryBranch(branch.id)}
+                              className="px-2.5 py-1 rounded-lg bg-neutral-950 hover:bg-[#E6002B]/20 border border-neutral-800 hover:border-[#E6002B]/40 text-[11px] font-mono text-neutral-300 hover:text-white cursor-pointer"
+                            >
+                              Hacer Principal
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateBranch(branch.id, { active: !branch.active })
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-mono border cursor-pointer ${
+                              branch.active
+                                ? 'bg-neutral-950 hover:bg-amber-950/50 border-neutral-800 text-amber-300'
+                                : 'bg-emerald-950/60 hover:bg-emerald-900/60 border-emerald-700 text-emerald-300'
+                            }`}
+                          >
+                            {branch.active ? 'Pausar' : 'Activar'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBranch(branch.id)}
+                            className="p-1.5 rounded-lg bg-red-950/40 hover:bg-red-900/60 border border-red-900/60 text-red-400 hover:text-white cursor-pointer"
+                            title="Eliminar sucursal"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                            Nombre de la Sucursal
+                          </label>
+                          <input
+                            type="text"
+                            value={branch.name}
+                            onChange={(e) => handleUpdateBranch(branch.id, { name: e.target.value })}
+                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-bold focus:border-[#E6002B]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                            Zona / Barrio
+                          </label>
+                          <input
+                            type="text"
+                            value={branch.zone}
+                            onChange={(e) =>
+                              handleUpdateBranch(branch.id, {
+                                zone: e.target.value,
+                                mapQuery: `${e.target.value}, La Paz, Bolivia`,
+                              })
+                            }
+                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:border-[#E6002B]"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                            Dirección Completa
+                          </label>
+                          <input
+                            type="text"
+                            value={branch.address}
+                            onChange={(e) => handleUpdateBranch(branch.id, { address: e.target.value })}
+                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:border-[#E6002B]"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                            Etiqueta / Badge Visible
+                          </label>
+                          <input
+                            type="text"
+                            value={branch.statusBadge}
+                            onChange={(e) => handleUpdateBranch(branch.id, { statusBadge: e.target.value })}
+                            placeholder="Ej: Nueva · Inicia Miércoles"
+                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-[#FF3355] font-mono font-bold"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                            Días de Entrenamiento / Nota de Inicio
+                          </label>
+                          <input
+                            type="text"
+                            value={branch.daysNote}
+                            onChange={(e) => handleUpdateBranch(branch.id, { daysNote: e.target.value })}
+                            placeholder="Ej: ¡Iniciamos desde el miércoles!"
+                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-emerald-400 font-semibold"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                            Horario Grupo 1 (Sub 7 a Sub 13)
+                          </label>
+                          <input
+                            type="text"
+                            value={branch.scheduleGroup1}
+                            onChange={(e) => handleUpdateBranch(branch.id, { scheduleGroup1: e.target.value })}
+                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                            Horario Grupo 2 (Sub 15 a Sub 19)
+                          </label>
+                          <input
+                            type="text"
+                            value={branch.scheduleGroup2}
+                            onChange={(e) => handleUpdateBranch(branch.id, { scheduleGroup2: e.target.value })}
+                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label className="text-[10px] font-mono uppercase text-neutral-400 block mb-1">
+                            Enlace Google Maps
+                          </label>
+                          <input
+                            type="url"
+                            value={branch.mapsUrl}
+                            onChange={(e) => handleUpdateBranch(branch.id, { mapsUrl: e.target.value })}
+                            className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-cyan-400 font-mono"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Global Institutional Contact */}
                 <div className="bg-neutral-900/60 p-5 rounded-xl border border-neutral-800 space-y-4">
+                  <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Phone className="w-4 h-4 text-[#E6002B]" />
+                    <span>Canales Oficiales Globales (WhatsApp y Correo)</span>
+                  </h5>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="text-xs font-mono uppercase text-neutral-400 block mb-1">
-                        Nombre del Complejo Deportivo
-                      </label>
-                      <input
-                        type="text"
-                        value={content.clubInfo.complexName}
-                        onChange={(e) => updateClubInfo({ complexName: e.target.value })}
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-bold focus:border-[#E6002B]"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-mono uppercase text-neutral-400 block mb-1">
-                        Zona / Barrio
-                      </label>
-                      <input
-                        type="text"
-                        value={content.clubInfo.zone}
-                        onChange={(e) => updateClubInfo({ zone: e.target.value })}
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:border-[#E6002B]"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-mono uppercase text-neutral-400 block mb-1">
-                      Dirección Completa
-                    </label>
-                    <input
-                      type="text"
-                      value={content.clubInfo.address}
-                      onChange={(e) => updateClubInfo({ address: e.target.value })}
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white focus:border-[#E6002B]"
-                    />
-                  </div>
-
-                  {/* Schedules Sub 7-13 & Sub 15-19 */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-neutral-800">
-                    <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800">
-                      <span className="text-xs font-mono uppercase text-[#E6002B] font-bold block mb-1">
-                        Horario Grupo 1: Sub 7 a Sub 13
-                      </span>
-                      <input
-                        type="text"
-                        value={content.clubInfo.scheduleGroup1}
-                        onChange={(e) => updateClubInfo({ scheduleGroup1: e.target.value })}
-                        placeholder="Sub 7 a Sub 13: 15:00 a 16:30"
-                        className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-bold"
-                      />
-                      <span className="text-[10px] text-neutral-500 block mt-1">
-                        Iniciación motriz y formación base.
-                      </span>
-                    </div>
-
-                    <div className="p-3 bg-neutral-950 rounded-xl border border-neutral-800">
-                      <span className="text-xs font-mono uppercase text-[#E6002B] font-bold block mb-1">
-                        Horario Grupo 2: Sub 15 a Sub 19
-                      </span>
-                      <input
-                        type="text"
-                        value={content.clubInfo.scheduleGroup2}
-                        onChange={(e) => updateClubInfo({ scheduleGroup2: e.target.value })}
-                        placeholder="Sub 15 a Sub 19: 16:30 a 18:00"
-                        className="w-full bg-neutral-900 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-bold"
-                      />
-                      <span className="text-[10px] text-neutral-500 block mt-1">
-                        Alto rendimiento y pre-élite competitivo.
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Google Maps URL */}
-                  <div>
-                    <label className="text-xs font-mono uppercase text-neutral-400 block mb-1">
-                      Enlace de Google Maps (Ubicación Compartible)
-                    </label>
-                    <input
-                      type="url"
-                      value={content.clubInfo.mapsUrl}
-                      onChange={(e) => updateClubInfo({ mapsUrl: e.target.value })}
-                      className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-cyan-400 font-mono focus:border-[#E6002B]"
-                    />
-                    <span className="text-[10px] text-neutral-500 block mt-1">
-                      Este es el enlace que los padres copiarán con el botón "Copiar Ubicación".
-                    </span>
-                  </div>
-
-                  {/* WhatsApp & Email */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-neutral-800">
-                    <div>
-                      <label className="text-xs font-mono uppercase text-neutral-400 block mb-1">
-                        WhatsApp Oficial de la Escuela
+                        WhatsApp Oficial (recibe consultas e inscripciones)
                       </label>
                       <input
                         type="text"
                         value={content.clubInfo.whatsapp}
                         onChange={(e) => updateClubInfo({ whatsapp: e.target.value })}
-                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                        className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
                       />
                     </div>
                     <div>
@@ -1587,11 +2005,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 </div>
 
                 <button
-                  onClick={() => triggerSaveNotification('¡Sede y horarios actualizados!')}
+                  type="button"
+                  onClick={() => triggerSaveNotification('¡Sucursales y canales oficiales sincronizados en la nube!')}
                   className="px-6 py-2.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold rounded-xl transition-all shadow-lg flex items-center gap-2 cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
-                  <span>Guardar Datos de Sede y Horarios</span>
+                  <span>Guardar Sucursales & Canales</span>
                 </button>
               </div>
             )}
@@ -1942,7 +2361,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       <span>Agenda Deportiva & Calendario ({content.events.length})</span>
                     </h4>
                     <p className="text-xs text-neutral-400 mt-0.5">
-                      Configura partidos oficiales, entrenamientos y pruebas en el Complejo Deportivo Social Litoral.
+                      Configura partidos oficiales, entrenamientos y pruebas en las sucursales oficiales del club.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -3824,42 +4243,83 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 </div>
 
                 <div className="overflow-x-auto rounded-xl border border-neutral-800 bg-neutral-900/40">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-neutral-950/80 text-neutral-400 font-mono text-[10px] uppercase border-b border-neutral-800">
-                      <tr>
-                        <th className="p-3">Alumno</th>
-                        <th className="p-3">Categoría</th>
-                        <th className="p-3">Tutor / Teléfono</th>
-                        <th className="p-3">Sede</th>
-                        <th className="p-3">Estado</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-neutral-800/60 font-sans">
-                      {leads.map((l) => (
-                        <tr key={l.id} className="hover:bg-neutral-900/60 transition-colors">
-                          <td className="p-3 font-semibold text-white">{l.studentName}</td>
-                          <td className="p-3 font-mono text-[#E6002B]">{l.ageCategory}</td>
-                          <td className="p-3 text-neutral-300">
-                            <div>{l.parentName}</div>
-                            <div className="text-[10px] font-mono text-neutral-500">{l.parentPhone}</div>
-                          </td>
-                          <td className="p-3 text-neutral-400 text-[11px]">{l.branch}</td>
-                          <td className="p-3">
-                            <select
-                              value={l.status}
-                              onChange={(e) => onUpdateLeadStatus(l.id, e.target.value as any)}
-                              className="bg-neutral-950 border border-neutral-800 rounded px-2 py-1 text-[11px] text-white"
-                            >
-                              <option value="Pendiente">Pendiente</option>
-                              <option value="Contactado">Contactado</option>
-                              <option value="Prueba Asignada">Prueba Asignada</option>
-                              <option value="Inscrito">Inscrito</option>
-                            </select>
-                          </td>
+                  {leads.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-neutral-400">
+                      Todavía no hay prospectos registrados en Firestore. Cuando alguien envíe una inscripción o consulta en la web aparecerá aquí en tiempo real.
+                    </div>
+                  ) : (
+                    <table className="w-full text-left text-xs min-w-[640px]">
+                      <thead className="bg-neutral-950/80 text-neutral-400 font-mono text-[10px] uppercase border-b border-neutral-800">
+                        <tr>
+                          <th className="p-3">Alumno</th>
+                          <th className="p-3">Categoría</th>
+                          <th className="p-3">Tutor / Teléfono</th>
+                          <th className="p-3">Sucursal / Detalle</th>
+                          <th className="p-3">Estado</th>
+                          <th className="p-3 text-right">Acciones</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-800/60 font-sans">
+                        {leads.map((l) => {
+                          const cleanPhone = l.parentPhone.replace(/[^0-9]/g, '');
+                          return (
+                            <tr key={l.id} className="hover:bg-neutral-900/60 transition-colors">
+                              <td className="p-3 font-semibold text-white">{l.studentName}</td>
+                              <td className="p-3 font-mono text-[#E6002B]">{l.ageCategory}</td>
+                              <td className="p-3 text-neutral-300">
+                                <div>{l.parentName}</div>
+                                <div className="text-[10px] font-mono text-neutral-500">{l.parentPhone}</div>
+                              </td>
+                              <td className="p-3 text-neutral-400 text-[11px] max-w-[220px] truncate">{l.branch}</td>
+                              <td className="p-3">
+                                <select
+                                  value={l.status}
+                                  onChange={(e) => onUpdateLeadStatus(l.id, e.target.value as AcademyLead['status'])}
+                                  className="bg-neutral-950 border border-neutral-800 rounded px-2 py-1 text-[11px] text-white"
+                                >
+                                  <option value="Nuevo">Nuevo</option>
+                                  <option value="Contactado">Contactado</option>
+                                  <option value="Prueba Asignada">Prueba Asignada</option>
+                                  <option value="Inscrito">Inscrito</option>
+                                </select>
+                              </td>
+                              <td className="p-3 text-right">
+                                <div className="inline-flex items-center gap-1.5">
+                                  {cleanPhone.length >= 6 && (
+                                    <a
+                                      href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+                                        `Hola ${l.parentName}, te saludamos del Club MC Emprender respecto a ${l.studentName} (${l.ageCategory}) en ${l.branch}.`
+                                      )}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="px-2 py-1 rounded bg-emerald-950/70 hover:bg-emerald-900/80 border border-emerald-700/60 text-emerald-300 text-[10px] font-mono"
+                                      title="Escribir por WhatsApp"
+                                    >
+                                      WhatsApp
+                                    </a>
+                                  )}
+                                  {onDeleteLead && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        playUiClick();
+                                        onDeleteLead(l.id);
+                                        triggerSaveNotification('Prospecto eliminado de Firestore');
+                                      }}
+                                      className="p-1.5 rounded bg-red-950/40 hover:bg-red-900/60 border border-red-900/60 text-red-400 hover:text-white cursor-pointer"
+                                      title="Eliminar prospecto"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
               </div>
             )}

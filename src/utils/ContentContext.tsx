@@ -199,6 +199,67 @@ export const DEFAULT_HERO_PLAYERS: HeroPlayer[] = [
   },
 ];
 
+export interface ClubBranch {
+  id: string;
+  name: string;
+  zone: string;
+  address: string;
+  scheduleGroup1: string;
+  scheduleGroup2: string;
+  daysNote: string;
+  statusBadge: string;
+  mapsUrl: string;
+  mapQuery?: string;
+  active: boolean;
+  isPrimary?: boolean;
+}
+
+export const DEFAULT_BRANCHES: ClubBranch[] = [
+  {
+    id: 'branch-alto-obrajes',
+    name: 'Sede Alto Obrajes',
+    zone: 'Alto Obrajes',
+    address: 'Alto Obrajes, La Paz, Bolivia',
+    scheduleGroup1: 'Sub 7 a Sub 13: 15:00 a 16:30',
+    scheduleGroup2: 'Sub 15 a Sub 19: 16:30 a 18:00',
+    daysNote: '¡Iniciamos desde el miércoles!',
+    statusBadge: 'Nueva · Inicia Miércoles',
+    mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Alto+Obrajes+La+Paz+Bolivia',
+    mapQuery: 'Alto Obrajes, La Paz, Bolivia',
+    active: true,
+    isPrimary: true,
+  },
+  {
+    id: 'branch-achumani',
+    name: 'Sede Achumani',
+    zone: 'Achumani',
+    address: 'Achumani, Zona Sur, La Paz, Bolivia',
+    scheduleGroup1: 'Sub 7 a Sub 13: 15:00 a 16:30',
+    scheduleGroup2: 'Sub 15 a Sub 19: 16:30 a 18:00',
+    daysNote: '¡Iniciamos desde el miércoles!',
+    statusBadge: 'Nueva · Inicia Miércoles',
+    mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Achumani+La+Paz+Bolivia',
+    mapQuery: 'Achumani, La Paz, Bolivia',
+    active: true,
+    isPrimary: false,
+  },
+  {
+    id: 'branch-litoral',
+    name: 'Complejo Deportivo Social Litoral',
+    zone: 'Bajo Següencoma',
+    address: 'Complejo Deportivo Social Litoral, Bajo Següencoma, La Paz, Bolivia',
+    scheduleGroup1: 'Sub 7 a Sub 13: 15:00 a 16:30',
+    scheduleGroup2: 'Sub 15 a Sub 19: 16:30 a 18:00',
+    daysNote: 'Sede histórica · Entrenamientos regulares',
+    statusBadge: 'Sede Activa',
+    mapsUrl:
+      'https://www.google.com/maps/place/Club+Social+y+Deportivo+Litoral/@-16.5398691,-68.100557,18z/data=!4m6!3m5!1s0x915f20d982f7e719:0x9caa6c5f5a817b92!8m2!3d-16.5405556!4d-68.1008333!16s%2Fg%2F1tdygpvq',
+    mapQuery: 'Club Social y Deportivo Litoral, Bajo Següencoma, La Paz, Bolivia',
+    active: true,
+    isPrimary: false,
+  },
+];
+
 export interface SiteContentState {
   hero: HeroData;
   aboutUs: AboutUsData;
@@ -212,6 +273,7 @@ export interface SiteContentState {
   domains: string[];
   claims: string[];
   clubInfo: ClubInfo;
+  branches: ClubBranch[];
   events: ClubEvent[];
 }
 
@@ -223,13 +285,13 @@ export const DEFAULT_CLUB_INFO: ClubInfo = {
   whatsapp: '+591 76543210',
   phone: '+591 2 2456789',
   email: 'contacto@martincareaga.com',
-  complexName: 'Complejo Deportivo Social Litoral',
-  zone: 'Bajo Següencoma',
-  address: 'Complejo Deportivo Social Litoral, Bajo Següencoma, La Paz, Bolivia',
+  complexName: 'Sede Alto Obrajes',
+  zone: 'Alto Obrajes',
+  address: 'Alto Obrajes, La Paz, Bolivia',
   scheduleGroup1: 'Sub 7 a Sub 13: 15:00 a 16:30',
   scheduleGroup2: 'Sub 15 a Sub 19: 16:30 a 18:00',
   schedule: 'Sub 7 a Sub 13: 15:00 a 16:30 | Sub 15 a Sub 19: 16:30 a 18:00',
-  mapsUrl: 'https://www.google.com/maps/place/Club+Social+y+Deportivo+Litoral/@-16.5398691,-68.100557,18z/data=!4m6!3m5!1s0x915f20d982f7e719:0x9caa6c5f5a817b92!8m2!3d-16.5405556!4d-68.1008333!16s%2Fg%2F1tdygpvq',
+  mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Alto+Obrajes+La+Paz+Bolivia',
   instagram: 'https://instagram.com/clubcareagamc',
   facebook: 'https://facebook.com/clubcareagamc',
 };
@@ -260,10 +322,48 @@ const INITIAL_CONTENT: SiteContentState = {
   domains: [...DEFAULT_DOMAINS],
   claims: [...DEFAULT_CLAIMS],
   clubInfo: { ...DEFAULT_CLUB_INFO },
+  branches: DEFAULT_BRANCHES.map((b) => ({ ...b })),
   events: DEFAULT_EVENTS.map((e) => ({ ...e })),
 };
 
 const STORAGE_KEY = 'mc_site_content_dynamic_v6';
+
+export function normalizeBranches(list: Partial<ClubBranch>[]): ClubBranch[] {
+  const cleaned = list
+    .filter((b) => b && (b.name || b.zone))
+    .map((b, idx) => {
+      const name = String(b.name || `Sede ${idx + 1}`).trim().slice(0, 120);
+      const zone = String(b.zone || 'La Paz').trim().slice(0, 80);
+      const address = String(b.address || `${name}, ${zone}, La Paz, Bolivia`).trim().slice(0, 220);
+      const fallbackMaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${zone}, La Paz, Bolivia`)}`;
+      return {
+        id: String(b.id || `branch-${idx + 1}`).trim() || `branch-${idx + 1}`,
+        name,
+        zone,
+        address,
+        scheduleGroup1: String(b.scheduleGroup1 || 'Sub 7 a Sub 13: 15:00 a 16:30').trim().slice(0, 120),
+        scheduleGroup2: String(b.scheduleGroup2 || 'Sub 15 a Sub 19: 16:30 a 18:00').trim().slice(0, 120),
+        daysNote: String(b.daysNote ?? '').trim().slice(0, 140),
+        statusBadge: String(b.statusBadge || (b.active !== false ? 'Sede Activa' : 'Pausada')).trim().slice(0, 48),
+        mapsUrl: String(b.mapsUrl || fallbackMaps).trim().slice(0, 500),
+        mapQuery: String(b.mapQuery || `${zone}, La Paz, Bolivia`).trim().slice(0, 180),
+        active: typeof b.active === 'boolean' ? b.active : true,
+        isPrimary: Boolean(b.isPrimary),
+      };
+    });
+
+  if (cleaned.length === 0) {
+    return DEFAULT_BRANCHES.map((b) => ({ ...b }));
+  }
+
+  const hasPrimary = cleaned.some((b) => b.isPrimary);
+  if (!hasPrimary) {
+    const firstActiveIdx = cleaned.findIndex((b) => b.active);
+    const primaryIdx = firstActiveIdx >= 0 ? firstActiveIdx : 0;
+    cleaned[primaryIdx] = { ...cleaned[primaryIdx], isPrimary: true };
+  }
+  return cleaned;
+}
 
 function mergeWithInitial(parsed: Partial<SiteContentState>): SiteContentState {
   const heroMerged = { ...INITIAL_CONTENT.hero, ...(parsed.hero || {}) };
@@ -292,6 +392,11 @@ function mergeWithInitial(parsed: Partial<SiteContentState>): SiteContentState {
           .map((m) => ({ ...m, features: m.features || [] }))
       : INITIAL_CONTENT.memberships;
 
+  const branchesMerged =
+    Array.isArray(parsed.branches) && parsed.branches.length > 0
+      ? normalizeBranches(parsed.branches)
+      : INITIAL_CONTENT.branches.map((b) => ({ ...b }));
+
   return {
     ...INITIAL_CONTENT,
     ...parsed,
@@ -306,6 +411,7 @@ function mergeWithInitial(parsed: Partial<SiteContentState>): SiteContentState {
     },
     heroPlayers: heroPlayersMerged,
     memberships: membershipsMerged,
+    branches: branchesMerged,
     clubInfo: {
       ...INITIAL_CONTENT.clubInfo,
       ...(parsed.clubInfo || {}),
@@ -313,9 +419,12 @@ function mergeWithInitial(parsed: Partial<SiteContentState>): SiteContentState {
   };
 }
 
+export type SyncStatus = 'idle' | 'saving' | 'saved' | 'error';
+
 interface ContentContextType {
   content: SiteContentState;
   isSyncedCloud: boolean;
+  contentSyncState: SyncStatus;
   updateHero: (hero: Partial<HeroData>) => void;
   updateAboutUs: (about: Partial<AboutUsData>) => void;
   updateHeroPlayers: (players: HeroPlayer[]) => void;
@@ -328,6 +437,7 @@ interface ContentContextType {
   updateDomains: (domains: string[]) => void;
   updateClaims: (claims: string[]) => void;
   updateClubInfo: (info: Partial<ClubInfo>) => void;
+  updateBranches: (branches: ClubBranch[]) => void;
   updateEvents: (events: ClubEvent[]) => void;
   resetAllContent: () => void;
   exportContentJson: () => string;
@@ -338,6 +448,7 @@ const ContentContext = createContext<ContentContextType | undefined>(undefined);
 
 export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isSyncedCloud, setIsSyncedCloud] = useState(false);
+  const [contentSyncState, setContentSyncState] = useState<SyncStatus>('idle');
   const saveTimerRef = React.useRef<number | null>(null);
 
   const [content, setContent] = useState<SiteContentState>(() => {
@@ -371,6 +482,7 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const unsubscribe = onSnapshot(
       contentDocRef,
       (snap) => {
+        if (saveTimerRef.current !== null) return;
         if (snap.exists()) {
           const data = snap.data();
           if (data && data.payload && typeof data.payload === 'object') {
@@ -414,9 +526,14 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
       window.clearTimeout(saveTimerRef.current);
     }
 
+    setContentSyncState('saving');
     saveTimerRef.current = window.setTimeout(async () => {
+      saveTimerRef.current = null;
       const uid = auth.currentUser?.uid;
-      if (!uid) return;
+      if (!uid) {
+        setContentSyncState('idle');
+        return;
+      }
       try {
         await setDoc(doc(db, 'site_config', 'content'), {
           kind: 'content',
@@ -424,7 +541,9 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
           updatedBy: uid,
           updatedAt: serverTimestamp(),
         });
+        setContentSyncState('saved');
       } catch (error) {
+        setContentSyncState('error');
         handleFirestoreError(error, OperationType.WRITE, 'site_config/content', false);
       }
     }, 350);
@@ -495,6 +614,27 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }));
   };
 
+  const updateBranches = (branchesInput: ClubBranch[]) => {
+    const normalized = normalizeBranches(branchesInput);
+    const primary = normalized.find((b) => b.isPrimary) || normalized[0];
+    applyContentUpdate((prev) => ({
+      ...prev,
+      branches: normalized,
+      clubInfo: primary
+        ? {
+            ...prev.clubInfo,
+            complexName: primary.name,
+            zone: primary.zone,
+            address: primary.address,
+            mapsUrl: primary.mapsUrl,
+            scheduleGroup1: primary.scheduleGroup1,
+            scheduleGroup2: primary.scheduleGroup2,
+            schedule: `${primary.scheduleGroup1} | ${primary.scheduleGroup2}`,
+          }
+        : prev.clubInfo,
+    }));
+  };
+
   const updateEvents = (events: ClubEvent[]) => {
     applyContentUpdate((prev) => ({ ...prev, events }));
   };
@@ -534,6 +674,7 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
       value={{
         content,
         isSyncedCloud,
+        contentSyncState,
         updateHero,
         updateAboutUs,
         updateHeroPlayers,
@@ -546,6 +687,7 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateDomains,
         updateClaims,
         updateClubInfo,
+        updateBranches,
         updateEvents,
         resetAllContent,
         exportContentJson,

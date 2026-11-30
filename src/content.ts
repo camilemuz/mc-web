@@ -218,8 +218,8 @@ export const MEMBERSHIPS_DATA = [
     features: [
       'Mensualidad única: 200 Bs.',
       '¡Inscripción 0 Bs. (Gratuita)!',
-      'Horarios: 15:00 a 16:30 (Complejo Litoral)',
-      'Futsal indoor, técnica y psicomotricidad',
+      'Horarios: 15:00 a 16:30 (Sedes: Alto Obrajes, Achumani y Litoral)',
+      'Futsal indoor y psicomotricidad',
     ],
     cta: 'Inscribirse (0 Bs)',
     featured: false,
@@ -233,7 +233,7 @@ export const MEMBERSHIPS_DATA = [
     features: [
       'Mensualidad única: 200 Bs.',
       '¡Inscripción 0 Bs. (Gratuita)!',
-      'Horarios: 16:30 a 18:00 (Complejo Litoral)',
+      'Horarios: 16:30 a 18:00 (Sedes: Alto Obrajes, Achumani y Litoral)',
       'Fútbol 11 y Futsal competitivo FBF',
     ],
     cta: 'Inscribirse (0 Bs)',

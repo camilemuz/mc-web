@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   collection,
   doc,
   onSnapshot,
   setDoc,
   updateDoc,
+  deleteDoc,
   serverTimestamp,
   writeBatch,
 } from 'firebase/firestore';
@@ -33,7 +34,7 @@ import { ContactDirectSection } from './components/ContactDirectSection';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { AdminCMSModal } from './components/AdminCMSModal';
 import { PRODUCTS_DATA, CURRENT_LIVE_MATCH, NEWS_DATA, PLAYERS_DATA } from './data/mockData';
-import { useSiteContent } from './utils/ContentContext';
+import { useSiteContent, SyncStatus } from './utils/ContentContext';
 import { useAuth } from './utils/AuthContext';
 import {
   db,
@@ -73,16 +74,23 @@ const VALID_NEWS_CATEGORIES = [
   'Torneos',
 ] as const;
 
-function sanitizeProductPayload(p: Product) {
+export const VALID_LEAD_STATUSES: AcademyLead['status'][] = [
+  'Nuevo',
+  'Contactado',
+  'Prueba Asignada',
+  'Inscrito',
+];
+
+export function sanitizeProductPayload(p: Product) {
   const id = sanitizeId(p.id, 'prod');
   const category = VALID_PRODUCT_CATEGORIES.includes(p.category) ? p.category : 'camisetas';
-  const sizes =
-    Array.isArray(p.sizes) && p.sizes.length > 0
-      ? p.sizes.slice(0, 15).map((s) => String(s).slice(0, 20))
-      : ['M'];
+  const cleanedSizes = Array.isArray(p.sizes)
+    ? p.sizes.map((s) => String(s).trim().slice(0, 20)).filter(Boolean).slice(0, 15)
+    : [];
+  const sizes = cleanedSizes.length > 0 ? cleanedSizes : ['M'];
   const docData: Record<string, unknown> = {
     id,
-    name: String(p.name || 'Producto MC').slice(0, 160),
+    name: String(p.name || '').trim().slice(0, 160) || 'Producto MC',
     category,
     price: Math.max(0, Math.min(100000, Number(p.price) || 0)),
     description: String(p.description || '').slice(0, 1200),
@@ -91,18 +99,18 @@ function sanitizeProductPayload(p: Product) {
     rating: Math.max(0, Math.min(5, Number(p.rating) || 5)),
     updatedAt: serverTimestamp(),
   };
-  if (typeof p.originalPrice === 'number' && p.originalPrice >= 0) {
+  if (typeof p.originalPrice === 'number' && Number.isFinite(p.originalPrice) && p.originalPrice >= 0) {
     docData.originalPrice = Math.min(100000, p.originalPrice);
   }
-  if (p.badge) docData.badge = String(p.badge).slice(0, 64);
+  if (p.badge) docData.badge = String(p.badge).trim().slice(0, 64);
   if (typeof p.customizable === 'boolean') docData.customizable = p.customizable;
-  if (p.image && typeof p.image === 'string' && p.image.trim().length > 0 && p.image.length <= 600000) {
+  if (p.image && typeof p.image === 'string' && p.image.trim().length > 0 && p.image.length <= 480000) {
     docData.image = p.image;
   }
   return { id, docData };
 }
 
-function sanitizePlayerPayload(pl: Player) {
+export function sanitizePlayerPayload(pl: Player) {
   const id = sanitizeId(pl.id, 'player');
   const position = VALID_PLAYER_POSITIONS.includes(pl.position) ? pl.position : 'Mediocampista';
   const category = VALID_PLAYER_CATEGORIES.includes(pl.category) ? pl.category : 'primer-plantel';
@@ -111,7 +119,7 @@ function sanitizePlayerPayload(pl: Player) {
   const parsedSpeed = Number(pl.topSpeedKmH);
   const docData: Record<string, unknown> = {
     id,
-    name: String(pl.name || 'Jugador MC').slice(0, 120),
+    name: String(pl.name || '').trim().slice(0, 120) || 'Jugador MC',
     number: Math.max(0, Math.min(99, Number.isFinite(parsedNumber) ? parsedNumber : 10)),
     position,
     category,
@@ -128,23 +136,29 @@ function sanitizePlayerPayload(pl: Player) {
     bio: String(pl.bio || '').slice(0, 1200),
     updatedAt: serverTimestamp(),
   };
-  if (pl.nickname) docData.nickname = String(pl.nickname).slice(0, 80);
-  if (pl.image && typeof pl.image === 'string' && pl.image.trim().length > 0 && pl.image.length <= 600000) {
+  if (pl.nickname && String(pl.nickname).trim()) {
+    docData.nickname = String(pl.nickname).trim().slice(0, 80);
+  }
+  if (pl.image && typeof pl.image === 'string' && pl.image.trim().length > 0 && pl.image.length <= 480000) {
     docData.image = pl.image;
   }
   return { id, docData };
 }
 
-function sanitizeNewsPayload(n: NewsArticle) {
+export function sanitizeNewsPayload(n: NewsArticle) {
   const id = sanitizeId(n.id, 'news');
   const category = VALID_NEWS_CATEGORIES.includes(n.category) ? n.category : 'Primer Plantel';
+  const title = String(n.title || '').trim().slice(0, 220) || 'Noticia Club MC';
+  const rawParagraphs = Array.isArray(n.content)
+    ? n.content.map((c) => String(c || '').trim().slice(0, 4000)).filter(Boolean).slice(0, 40)
+    : [];
   const paragraphs =
-    Array.isArray(n.content) && n.content.length > 0
-      ? n.content.slice(0, 40).map((c) => String(c).slice(0, 4000))
-      : [String(n.summary || n.title || 'Noticia oficial Club MC').slice(0, 4000)];
+    rawParagraphs.length > 0
+      ? rawParagraphs
+      : [String(n.summary || title).trim().slice(0, 4000) || 'Noticia oficial Club MC'];
   const docData: Record<string, unknown> = {
     id,
-    title: String(n.title || 'Noticia Club MC').slice(0, 220),
+    title,
     category,
     date: String(n.date || 'Hoy').slice(0, 64),
     readTime: String(n.readTime || '3 min lectura').slice(0, 48),
@@ -154,6 +168,70 @@ function sanitizeNewsPayload(n: NewsArticle) {
     updatedAt: serverTimestamp(),
   };
   return { id, docData };
+}
+
+export function addItemToCart(
+  prev: CartItem[],
+  product: Product,
+  selectedSize: string,
+  customName?: string,
+  customNumber?: number,
+  quantity = 1
+): CartItem[] {
+  const cleanName = customName?.trim() || undefined;
+  const cleanNumber =
+    typeof customNumber === 'number' && Number.isFinite(customNumber) ? customNumber : undefined;
+  const addQty = Math.max(1, Math.floor(quantity) || 1);
+
+  const existingIdx = prev.findIndex(
+    (i) =>
+      i.product.id === product.id &&
+      i.selectedSize === selectedSize &&
+      i.customName === cleanName &&
+      i.customNumber === cleanNumber
+  );
+
+  if (existingIdx >= 0) {
+    return prev.map((item, idx) =>
+      idx === existingIdx ? { ...item, quantity: item.quantity + addQty } : item
+    );
+  }
+
+  return [
+    ...prev,
+    {
+      cartItemId: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      product,
+      selectedSize,
+      customName: cleanName,
+      customNumber: cleanNumber,
+      quantity: addQty,
+    },
+  ];
+}
+
+export function sanitizeLeadPayload(newLead: AcademyLead, fallbackBranch = 'Sede Alto Obrajes') {
+  const safeId = sanitizeId(newLead.id || `lead-${Date.now()}`, 'lead');
+  const rawStudent = String(newLead.studentName || '').trim().slice(0, 120);
+  const rawCategory = String(newLead.ageCategory || '').trim().slice(0, 64);
+  const rawParent = String(newLead.parentName || '').trim().slice(0, 120);
+  const rawPhone = String(newLead.parentPhone || '').trim().slice(0, 40);
+  const rawBranch = String(newLead.branch || fallbackBranch).trim().slice(0, 160);
+
+  return {
+    id: safeId,
+    docData: {
+      id: safeId,
+      studentName: rawStudent.length >= 2 ? rawStudent : `${rawStudent || 'Alumno'} MC`.slice(0, 120),
+      ageCategory: rawCategory.length >= 2 ? rawCategory : 'Consulta General',
+      parentName: rawParent.length >= 2 ? rawParent : `${rawParent || 'Tutor'} MC`.slice(0, 120),
+      parentPhone: rawPhone.length >= 6 ? rawPhone : (rawPhone || '000000').padEnd(6, '0'),
+      branch: rawBranch.length >= 2 ? rawBranch : 'Sede Oficial MC',
+      createdAtLabel: String(newLead.createdAt || 'Hoy').slice(0, 64),
+      status: 'Nuevo' as const,
+      createdAt: serverTimestamp(),
+    },
+  };
 }
 
 export default function App() {
@@ -175,24 +253,44 @@ export default function App() {
   // Academy Leads State (PII-isolated: synced ONLY when verified Admin is logged in)
   const [leads, setLeads] = useState<AcademyLead[]>([]);
 
-  // Cart state (personal per-visitor shopping cart in localStorage)
+  // Cloud write synchronization feedback for CMS
+  const [cloudSyncState, setCloudSyncState] = useState<SyncStatus>('idle');
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+
+  // Refs to prevent Firestore snapshot race conditions during rapid CMS edits
+  const remoteProductIdsRef = useRef<Set<string>>(new Set());
+  const remotePlayerIdsRef = useRef<Set<string>>(new Set());
+  const remoteNewsIdsRef = useRef<Set<string>>(new Set());
+  const productsTimerRef = useRef<number | null>(null);
+  const playersTimerRef = useRef<number | null>(null);
+  const newsTimerRef = useRef<number | null>(null);
+
+  // Cart state (personal per-visitor shopping cart in localStorage — ZERO predetermined items)
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
-      const saved = localStorage.getItem('mc_cart');
-      if (saved) return JSON.parse(saved);
+      localStorage.removeItem('mc_cart');
+    } catch {
+      // Ignore cleanup error
+    }
+    try {
+      const saved = localStorage.getItem('mc_cart_v2');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.filter(
+            (item: CartItem) =>
+              item &&
+              item.cartItemId !== 'init-1' &&
+              item.product &&
+              typeof item.product.price === 'number' &&
+              Number(item.quantity) > 0
+          );
+        }
+      }
     } catch {
       // Ignore storage error
     }
-    return [
-      {
-        cartItemId: 'init-1',
-        product: PRODUCTS_DATA[0],
-        selectedSize: 'M',
-        customName: 'CAREAGA',
-        customNumber: 10,
-        quantity: 1,
-      },
-    ];
+    return [];
   });
 
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -202,11 +300,20 @@ export default function App() {
   // Persist visitor shopping cart locally
   useEffect(() => {
     try {
-      localStorage.setItem('mc_cart', JSON.stringify(cart));
+      localStorage.setItem('mc_cart_v2', JSON.stringify(cart));
     } catch {
       // Ignore storage error
     }
   }, [cart]);
+
+  // Clear pending batch timers on unmount
+  useEffect(() => {
+    return () => {
+      if (productsTimerRef.current !== null) window.clearTimeout(productsTimerRef.current);
+      if (playersTimerRef.current !== null) window.clearTimeout(playersTimerRef.current);
+      if (newsTimerRef.current !== null) window.clearTimeout(newsTimerRef.current);
+    };
+  }, []);
 
   // 1. Real-time Firestore listener: Live Match Center
   useEffect(() => {
@@ -233,6 +340,8 @@ export default function App() {
     return onSnapshot(
       colRef,
       (snapshot) => {
+        remoteProductIdsRef.current = new Set(snapshot.docs.map((d) => d.id));
+        if (productsTimerRef.current !== null) return;
         if (!snapshot.empty) {
           const remoteProducts = snapshot.docs.map((d) => ({
             ...(d.data() as Product),
@@ -253,6 +362,8 @@ export default function App() {
     return onSnapshot(
       colRef,
       (snapshot) => {
+        remotePlayerIdsRef.current = new Set(snapshot.docs.map((d) => d.id));
+        if (playersTimerRef.current !== null) return;
         if (!snapshot.empty) {
           const remotePlayers = snapshot.docs.map((d) => ({
             ...(d.data() as Player),
@@ -273,6 +384,8 @@ export default function App() {
     return onSnapshot(
       colRef,
       (snapshot) => {
+        remoteNewsIdsRef.current = new Set(snapshot.docs.map((d) => d.id));
+        if (newsTimerRef.current !== null) return;
         if (!snapshot.empty) {
           const remoteNews = snapshot.docs.map((d) => ({
             ...(d.data() as NewsArticle),
@@ -299,6 +412,8 @@ export default function App() {
       (snapshot) => {
         const remoteLeads: AcademyLead[] = snapshot.docs.map((d) => {
           const data = d.data();
+          const rawStatus = String(data.status || 'Nuevo') as AcademyLead['status'];
+          const safeStatus = VALID_LEAD_STATUSES.includes(rawStatus) ? rawStatus : 'Nuevo';
           return {
             id: d.id,
             studentName: String(data.studentName || ''),
@@ -307,7 +422,7 @@ export default function App() {
             parentPhone: String(data.parentPhone || ''),
             branch: String(data.branch || ''),
             createdAt: String(data.createdAtLabel || 'Reciente'),
-            status: (data.status as AcademyLead['status']) || 'Nuevo',
+            status: safeStatus,
           };
         });
         setLeads(remoteLeads);
@@ -350,6 +465,8 @@ export default function App() {
     setLiveMatch(updated);
     const uid = auth.currentUser?.uid;
     if (!uid) return;
+    setCloudSyncState('saving');
+    setCloudSyncError(null);
     try {
       await setDoc(doc(db, 'site_config', 'live_match'), {
         kind: 'live_match',
@@ -357,166 +474,202 @@ export default function App() {
         updatedBy: uid,
         updatedAt: serverTimestamp(),
       });
+      setCloudSyncState('saved');
     } catch (error) {
+      setCloudSyncState('error');
+      setCloudSyncError(error instanceof Error ? error.message : 'Error al guardar partido en vivo');
       handleFirestoreError(error, OperationType.WRITE, 'site_config/live_match', false);
     }
   }, []);
 
-  // Firestore Write: Sync Products Catalog
-  const handleUpdateProducts = useCallback(
-    async (updatedList: Product[]) => {
-      const prevIds = new Set(products.map((p) => sanitizeId(p.id, 'prod')));
-      const nextIds = new Set(updatedList.map((p) => sanitizeId(p.id, 'prod')));
-      setProducts(updatedList);
-      if (!auth.currentUser) return;
+  // Firestore Write: Sync Products Catalog (debounced to prevent rapid-typing race conditions)
+  const handleUpdateProducts = useCallback((updatedList: Product[]) => {
+    setProducts(updatedList);
+    if (!auth.currentUser) return;
 
+    if (productsTimerRef.current !== null) {
+      window.clearTimeout(productsTimerRef.current);
+    }
+    setCloudSyncState('saving');
+    setCloudSyncError(null);
+
+    productsTimerRef.current = window.setTimeout(async () => {
+      productsTimerRef.current = null;
+      if (!auth.currentUser) {
+        setCloudSyncState('idle');
+        return;
+      }
       try {
+        const nextIds = new Set<string>();
         const batch = writeBatch(db);
         updatedList.forEach((prod) => {
           const { id, docData } = sanitizeProductPayload(prod);
+          nextIds.add(id);
           batch.set(doc(db, 'products', id), docData);
         });
-        prevIds.forEach((oldId) => {
+        remoteProductIdsRef.current.forEach((oldId) => {
           if (!nextIds.has(oldId)) {
             batch.delete(doc(db, 'products', oldId));
           }
         });
         await batch.commit();
+        remoteProductIdsRef.current = nextIds;
+        setCloudSyncState('saved');
       } catch (error) {
+        setCloudSyncState('error');
+        setCloudSyncError(error instanceof Error ? error.message : 'Error al sincronizar productos');
         handleFirestoreError(error, OperationType.WRITE, 'products', false);
       }
-    },
-    [products]
-  );
+    }, 300);
+  }, []);
 
-  // Firestore Write: Sync Players Roster
-  const handleUpdatePlayers = useCallback(
-    async (updatedList: Player[]) => {
-      const prevIds = new Set(players.map((p) => sanitizeId(p.id, 'player')));
-      const nextIds = new Set(updatedList.map((p) => sanitizeId(p.id, 'player')));
-      setPlayers(updatedList);
-      if (!auth.currentUser) return;
+  // Firestore Write: Sync Players Roster (debounced)
+  const handleUpdatePlayers = useCallback((updatedList: Player[]) => {
+    setPlayers(updatedList);
+    if (!auth.currentUser) return;
 
+    if (playersTimerRef.current !== null) {
+      window.clearTimeout(playersTimerRef.current);
+    }
+    setCloudSyncState('saving');
+    setCloudSyncError(null);
+
+    playersTimerRef.current = window.setTimeout(async () => {
+      playersTimerRef.current = null;
+      if (!auth.currentUser) {
+        setCloudSyncState('idle');
+        return;
+      }
       try {
+        const nextIds = new Set<string>();
         const batch = writeBatch(db);
         updatedList.forEach((pl) => {
           const { id, docData } = sanitizePlayerPayload(pl);
+          nextIds.add(id);
           batch.set(doc(db, 'players', id), docData);
         });
-        prevIds.forEach((oldId) => {
+        remotePlayerIdsRef.current.forEach((oldId) => {
           if (!nextIds.has(oldId)) {
             batch.delete(doc(db, 'players', oldId));
           }
         });
         await batch.commit();
+        remotePlayerIdsRef.current = nextIds;
+        setCloudSyncState('saved');
       } catch (error) {
+        setCloudSyncState('error');
+        setCloudSyncError(error instanceof Error ? error.message : 'Error al sincronizar jugadores');
         handleFirestoreError(error, OperationType.WRITE, 'players', false);
       }
-    },
-    [players]
-  );
+    }, 300);
+  }, []);
 
-  // Firestore Write: Sync News Articles
-  const handleUpdateNews = useCallback(
-    async (updatedList: NewsArticle[]) => {
-      const prevIds = new Set(news.map((n) => sanitizeId(n.id, 'news')));
-      const nextIds = new Set(updatedList.map((n) => sanitizeId(n.id, 'news')));
-      setNews(updatedList);
-      if (!auth.currentUser) return;
+  // Firestore Write: Sync News Articles (debounced)
+  const handleUpdateNews = useCallback((updatedList: NewsArticle[]) => {
+    setNews(updatedList);
+    if (!auth.currentUser) return;
 
+    if (newsTimerRef.current !== null) {
+      window.clearTimeout(newsTimerRef.current);
+    }
+    setCloudSyncState('saving');
+    setCloudSyncError(null);
+
+    newsTimerRef.current = window.setTimeout(async () => {
+      newsTimerRef.current = null;
+      if (!auth.currentUser) {
+        setCloudSyncState('idle');
+        return;
+      }
       try {
+        const nextIds = new Set<string>();
         const batch = writeBatch(db);
         updatedList.forEach((art) => {
           const { id, docData } = sanitizeNewsPayload(art);
+          nextIds.add(id);
           batch.set(doc(db, 'news', id), docData);
         });
-        prevIds.forEach((oldId) => {
+        remoteNewsIdsRef.current.forEach((oldId) => {
           if (!nextIds.has(oldId)) {
             batch.delete(doc(db, 'news', oldId));
           }
         });
         await batch.commit();
+        remoteNewsIdsRef.current = nextIds;
+        setCloudSyncState('saved');
       } catch (error) {
+        setCloudSyncState('error');
+        setCloudSyncError(error instanceof Error ? error.message : 'Error al sincronizar noticias');
         handleFirestoreError(error, OperationType.WRITE, 'news', false);
       }
-    },
-    [news]
-  );
+    }, 300);
+  }, []);
 
   // Firestore Write: Admin updates Lead Status
   const handleUpdateLeadStatus = useCallback(
     async (leadId: string, status: AcademyLead['status']) => {
-      setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, status } : l)));
+      const safeStatus = VALID_LEAD_STATUSES.includes(status) ? status : 'Nuevo';
+      setLeads((prev) => prev.map((l) => (l.id === leadId ? { ...l, status: safeStatus } : l)));
       if (!auth.currentUser) return;
       const safeId = sanitizeId(leadId, 'lead');
+      setCloudSyncState('saving');
+      setCloudSyncError(null);
       try {
         await updateDoc(doc(db, 'leads', safeId), {
-          status,
+          status: safeStatus,
           updatedAt: serverTimestamp(),
         });
+        setCloudSyncState('saved');
       } catch (error) {
+        setCloudSyncState('error');
+        setCloudSyncError(error instanceof Error ? error.message : 'Error al actualizar prospecto');
         handleFirestoreError(error, OperationType.UPDATE, `leads/${safeId}`, false);
       }
     },
     []
   );
 
-  // Firestore Write: Public visitor submits new Academy/Contact Lead
-  const handleNewLead = useCallback(async (newLead: AcademyLead) => {
-    const safeId = sanitizeId(newLead.id || `lead-${Date.now()}`, 'lead');
-    const cleanLead = {
-      id: safeId,
-      studentName: String(newLead.studentName || 'Postulante').trim().slice(0, 120) || 'Postulante',
-      ageCategory: String(newLead.ageCategory || 'Consulta General').trim().slice(0, 64) || 'General',
-      parentName: String(newLead.parentName || 'Tutor').trim().slice(0, 120) || 'Tutor',
-      parentPhone: String(newLead.parentPhone || '+591 00000000').trim().slice(0, 40) || '+591 00000000',
-      branch: String(newLead.branch || 'Complejo Deportivo Social Litoral').trim().slice(0, 160),
-      createdAtLabel: String(newLead.createdAt || 'Hoy').slice(0, 64),
-      status: 'Nuevo',
-      createdAt: serverTimestamp(),
-    };
-
+  // Firestore Delete: Admin deletes Lead
+  const handleDeleteLead = useCallback(async (leadId: string) => {
+    setLeads((prev) => prev.filter((l) => l.id !== leadId));
+    if (!auth.currentUser) return;
+    const safeId = sanitizeId(leadId, 'lead');
+    setCloudSyncState('saving');
+    setCloudSyncError(null);
     try {
-      await setDoc(doc(db, 'leads', safeId), cleanLead);
+      await deleteDoc(doc(db, 'leads', safeId));
+      setCloudSyncState('saved');
     } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `leads/${safeId}`, false);
+      setCloudSyncState('error');
+      setCloudSyncError(error instanceof Error ? error.message : 'Error al eliminar prospecto');
+      handleFirestoreError(error, OperationType.DELETE, `leads/${safeId}`, false);
     }
   }, []);
 
-  // Cart Handlers
+  // Firestore Write: Public visitor submits new Academy/Contact Lead
+  const handleNewLead = useCallback(
+    async (newLead: AcademyLead) => {
+      const fallbackBranch =
+        content.branches.find((b) => b.active)?.name || content.clubInfo.complexName || 'Sede Alto Obrajes';
+      const { id: safeId, docData } = sanitizeLeadPayload(newLead, fallbackBranch);
+      try {
+        await setDoc(doc(db, 'leads', safeId), docData);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `leads/${safeId}`, false);
+      }
+    },
+    [content.branches, content.clubInfo.complexName]
+  );
+
+  // Immutable Cart Handlers
   const handleAddToCart = (
     product: Product,
     selectedSize: string,
     customName?: string,
-    customNumber?: number
+    customNumber?: number,
+    quantity = 1
   ) => {
-    setCart((prev) => {
-      const existingIdx = prev.findIndex(
-        (i) =>
-          i.product.id === product.id &&
-          i.selectedSize === selectedSize &&
-          i.customName === customName &&
-          i.customNumber === customNumber
-      );
-
-      if (existingIdx >= 0) {
-        const updated = [...prev];
-        updated[existingIdx].quantity += 1;
-        return updated;
-      }
-
-      return [
-        ...prev,
-        {
-          cartItemId: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          product,
-          selectedSize,
-          customName,
-          customNumber,
-          quantity: 1,
-        },
-      ];
-    });
+    setCart((prev) => addItemToCart(prev, product, selectedSize, customName, customNumber, quantity));
   };
 
   const handleUpdateCartQty = (cartItemId: string, newQty: number) => {
@@ -583,6 +736,9 @@ export default function App() {
         onUpdatePlayers={handleUpdatePlayers}
         leads={leads}
         onUpdateLeadStatus={handleUpdateLeadStatus}
+        onDeleteLead={handleDeleteLead}
+        cloudSyncState={cloudSyncState}
+        cloudSyncError={cloudSyncError}
       />
     );
   }

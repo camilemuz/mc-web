@@ -1,10 +1,17 @@
 import React, { useState } from 'react';
 import { MVP_POLL_DATA } from '../data/mockData';
 import { playUiClick, playGoalCheer } from '../utils/soundEffects';
+import { useSiteContent } from '../utils/ContentContext';
 import confetti from 'canvas-confetti';
 import { Vote, Award, Shield, User, Download, Check, Sparkles, CreditCard } from 'lucide-react';
 
 export const FanZoneSection: React.FC = () => {
+  const { content } = useSiteContent();
+  const activeZones =
+    (content.branches || [])
+      .filter((b) => b.active)
+      .map((b) => b.zone)
+      .join(' · ') || content.clubInfo.zone;
   const [poll, setPoll] = useState<typeof MVP_POLL_DATA>(() => {
     try {
       const saved = localStorage.getItem('mc_mvp_poll_data_v1');
@@ -136,7 +143,7 @@ export const FanZoneSection: React.FC = () => {
 
         ctx.fillStyle = '#A3A3A3';
         ctx.font = '500 20px sans-serif';
-        ctx.fillText('Complejo Deportivo Social Litoral · Bajo Següencoma, La Paz', 60, 545);
+        ctx.fillText(`Club MC Emprender · ${activeZones} · La Paz`, 60, 545);
         ctx.fillStyle = '#FFFFFF';
         ctx.font = '700 20px monospace';
         ctx.fillText('15% OFF TIENDA', 760, 545);

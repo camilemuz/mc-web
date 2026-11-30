@@ -10,8 +10,8 @@ interface JerseyCustomizer3DProps {
 
 export const JerseyCustomizer3D: React.FC<JerseyCustomizer3DProps> = ({ product, onAddToCart }) => {
   const [isBackView, setIsBackView] = useState(true); // Default to back to see name and number immediately
-  const [customName, setCustomName] = useState('CAREAGA');
-  const [customNumber, setCustomNumber] = useState(10);
+  const [customName, setCustomName] = useState('');
+  const [customNumber, setCustomNumber] = useState('');
   const [kitTheme, setKitTheme] = useState<'home' | 'away' | 'blackout'>('home');
   const [selectedSize, setSelectedSize] = useState('M');
   const [hasSleeveBadge, setHasSleeveBadge] = useState(true);
@@ -24,7 +24,9 @@ export const JerseyCustomizer3D: React.FC<JerseyCustomizer3DProps> = ({ product,
 
   const handleAdd = () => {
     playUiClick();
-    onAddToCart(product, selectedSize, customName.toUpperCase().trim() || 'MC', customNumber);
+    const cleanName = customName.toUpperCase().trim() || undefined;
+    const cleanNum = customNumber.trim() !== '' ? Number(customNumber) : undefined;
+    onAddToCart(product, selectedSize, cleanName, cleanNum);
     setAddedNotice(true);
     setTimeout(() => setAddedNotice(false), 2400);
   };
@@ -319,7 +321,7 @@ export const JerseyCustomizer3D: React.FC<JerseyCustomizer3DProps> = ({ product,
                       textAnchor="middle"
                       opacity="0.8"
                     >
-                      {customName.toUpperCase().trim() || 'MC'}
+                      {customName.toUpperCase().trim() || 'TU NOMBRE'}
                     </text>
                     <text
                       x="0"
@@ -330,8 +332,9 @@ export const JerseyCustomizer3D: React.FC<JerseyCustomizer3DProps> = ({ product,
                       fontSize="38"
                       letterSpacing="4"
                       textAnchor="middle"
+                      opacity={customName.trim() ? 1 : 0.45}
                     >
-                      {customName.toUpperCase().trim() || 'MC'}
+                      {customName.toUpperCase().trim() || 'TU NOMBRE'}
                     </text>
                   </g>
 
@@ -347,7 +350,7 @@ export const JerseyCustomizer3D: React.FC<JerseyCustomizer3DProps> = ({ product,
                       textAnchor="middle"
                       opacity="0.7"
                     >
-                      {customNumber}
+                      {customNumber.trim() || '10'}
                     </text>
                     <text
                       x="0"
@@ -359,8 +362,9 @@ export const JerseyCustomizer3D: React.FC<JerseyCustomizer3DProps> = ({ product,
                       fontWeight="900"
                       fontSize="148"
                       textAnchor="middle"
+                      opacity={customNumber.trim() ? 1 : 0.45}
                     >
-                      {customNumber}
+                      {customNumber.trim() || '10'}
                     </text>
                     <circle cx="0" cy="18" r="6" fill="#E6002B" />
                   </g>
@@ -405,7 +409,7 @@ export const JerseyCustomizer3D: React.FC<JerseyCustomizer3DProps> = ({ product,
             <label className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-neutral-300 block mb-2">
               1. Versión de Equipación
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 onClick={() => {
                   playUiClick();
@@ -467,8 +471,8 @@ export const JerseyCustomizer3D: React.FC<JerseyCustomizer3DProps> = ({ product,
                   setCustomName(e.target.value.toUpperCase());
                   if (!isBackView) setIsBackView(true);
                 }}
-                placeholder="EJ: CAREAGA"
-                className="w-full bg-white dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white font-display tracking-widest uppercase focus:outline-none focus:border-[#E6002B]"
+                placeholder="EJ: TU APELLIDO"
+                className="w-full bg-white dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white font-display tracking-widest uppercase focus:outline-none focus:border-[#E6002B] placeholder:text-slate-400 dark:placeholder:text-neutral-600"
               />
             </div>
 
@@ -481,16 +485,20 @@ export const JerseyCustomizer3D: React.FC<JerseyCustomizer3DProps> = ({ product,
                 min={1}
                 max={99}
                 value={customNumber}
+                placeholder="10"
                 onChange={(e) => {
-                  const val = parseInt(e.target.value, 10);
-                  if (!isNaN(val) && val >= 1 && val <= 99) {
-                    setCustomNumber(val);
-                  } else if (e.target.value === '') {
-                    setCustomNumber(10);
+                  const raw = e.target.value;
+                  if (raw === '') {
+                    setCustomNumber('');
+                  } else {
+                    const val = parseInt(raw, 10);
+                    if (!isNaN(val) && val >= 1 && val <= 99) {
+                      setCustomNumber(String(val));
+                    }
                   }
                   if (!isBackView) setIsBackView(true);
                 }}
-                className="w-full bg-white dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white font-mono-numbers text-center focus:outline-none focus:border-[#E6002B]"
+                className="w-full bg-white dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white font-mono-numbers text-center focus:outline-none focus:border-[#E6002B] placeholder:text-slate-400 dark:placeholder:text-neutral-600"
               />
             </div>
           </div>

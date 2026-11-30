@@ -75,6 +75,30 @@ export const SectionMemberships: React.FC = () => {
         </div>
       </div>
 
+      {/* Active Branches Strip (Alto Obrajes, Achumani & Litoral) */}
+      {(content.branches || []).filter((b) => b.active).length > 0 && (
+        <div className="mb-10 flex flex-wrap items-center justify-center md:justify-start gap-2.5">
+          {(content.branches || [])
+            .filter((b) => b.active)
+            .map((branch) => (
+              <a
+                key={branch.id}
+                href="#contacto"
+                onClick={playUiClick}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white dark:bg-neutral-900/80 border border-slate-200 dark:border-neutral-800 hover:border-[#E6002B]/60 text-xs transition-all shadow-sm"
+              >
+                <span className="w-2 h-2 rounded-full bg-[#E6002B]" />
+                <span className="font-bold text-slate-900 dark:text-white">{branch.zone}</span>
+                {branch.daysNote && (
+                  <span className="text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                    · {branch.daysNote}
+                  </span>
+                )}
+              </a>
+            ))}
+        </div>
+      )}
+
       {/* Pricing Plans */}
       <div
         className={`grid grid-cols-1 gap-8 items-stretch ${

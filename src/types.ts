@@ -129,5 +129,5 @@ export interface AcademyLead {
   parentPhone: string;
   branch: string;
   createdAt: string;
-  status: 'Pendiente' | 'Contactado' | 'Prueba Asignada' | 'Inscrito';
+  status: 'Nuevo' | 'Contactado' | 'Prueba Asignada' | 'Inscrito';
 }

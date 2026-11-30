@@ -23,7 +23,13 @@ import {
 interface StoreSectionProps {
   products?: Product[];
   cart: CartItem[];
-  onAddToCart: (product: Product, size: string, customName?: string, customNumber?: number) => void;
+  onAddToCart: (
+    product: Product,
+    size: string,
+    customName?: string,
+    customNumber?: number,
+    quantity?: number
+  ) => void;
   onUpdateCartQty: (cartItemId: string, newQty: number) => void;
   onRemoveFromCart: (cartItemId: string) => void;
   onClearCart: () => void;
@@ -38,6 +44,60 @@ interface CompletedOrderSnapshot {
   shipping: number;
   total: number;
   paymentMethod: 'qr' | 'card' | 'tigo';
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string;
+}
+
+export function buildStoreOrderWhatsAppUrl(params: {
+  whatsappClean: string;
+  orderCode: string;
+  customerName: string;
+  customerPhone: string;
+  customerAddress: string;
+  paymentMethod: 'qr' | 'card' | 'tigo';
+  items: CartItem[];
+  subtotal: number;
+  shipping: number;
+  total: number;
+}): string {
+  const itemsText =
+    params.items.length > 0
+      ? params.items
+          .map(
+            (i, idx) =>
+              `${idx + 1}. *${i.product.name}* (x${i.quantity})\n   • Talla: ${i.selectedSize}${
+                i.customName || typeof i.customNumber === 'number'
+                  ? `\n   • Personalización: "${i.customName || 'Sin nombre'}"${
+                      typeof i.customNumber === 'number' ? ` (#${i.customNumber})` : ''
+                    }`
+                  : ''
+              }\n   • Precio: Bs. ${i.product.price * i.quantity} BOB`
+          )
+          .join('\n')
+      : '• Consulta general de productos en tienda';
+
+  const methodLabel =
+    params.paymentMethod === 'qr'
+      ? 'Pago QR Simple Bolivia (ASOBAN / Banco Central)'
+      : params.paymentMethod === 'card'
+      ? 'Tarjeta Débito/Crédito (Libélula / Red Enlace)'
+      : 'Tigo Money Bolivia';
+
+  const text =
+    `🏆 *NUEVO PEDIDO - CLUB MC & ESCUELA MARTÍN CAREAGA*\n\n` +
+    `📦 *Código de Orden:* ${params.orderCode}\n` +
+    `👤 *Cliente:* ${params.customerName.trim() || 'Por confirmar'}\n` +
+    `📱 *Teléfono:* ${params.customerPhone.trim() || 'Por confirmar'}\n` +
+    `📍 *Dirección de Entrega:* ${params.customerAddress.trim() || 'Por confirmar'}\n` +
+    `💳 *Pasarela Seleccionada:* ${methodLabel}\n\n` +
+    `📋 *DETALLE DEL PEDIDO:*\n${itemsText}\n\n` +
+    `💰 *Subtotal:* Bs. ${params.subtotal} BOB\n` +
+    `🚚 *Envío:* ${params.shipping === 0 ? 'GRATIS (+Bs. 300)' : `Bs. ${params.shipping} BOB`}\n` +
+    `🔥 *TOTAL A PAGAR:* Bs. ${params.total} BOB\n\n` +
+    `Hola Club MC Emprender, acabo de solicitar mi pedido en la web oficial. Adjunto esta notificación para la confirmación y despacho.`;
+
+  return `https://wa.me/${params.whatsappClean}?text=${encodeURIComponent(text)}`;
 }
 
 export const StoreSection: React.FC<StoreSectionProps> = ({
@@ -57,8 +117,8 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
   const [activeCategory, setActiveCategory] = useState<'all' | 'camisetas' | 'escuela' | 'entrenamiento' | 'accesorios'>('all');
   const [selectedProductForQuickAdd, setSelectedProductForQuickAdd] = useState<Product | null>(null);
   const [quickSize, setQuickSize] = useState<string>('M');
-  const [quickCustomName, setQuickCustomName] = useState<string>('CAREAGA');
-  const [quickCustomNumber, setQuickCustomNumber] = useState<number>(10);
+  const [quickCustomName, setQuickCustomName] = useState<string>('');
+  const [quickCustomNumber, setQuickCustomNumber] = useState<string>('');
   const [quickQty, setQuickQty] = useState<number>(1);
 
   const handleOpenProductModal = (product: Product) => {
@@ -66,19 +126,19 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
     setSelectedProductForQuickAdd(product);
     setQuickSize(product.sizes[0] || 'M');
     setQuickQty(1);
-    setQuickCustomName(product.customizable ? 'CAREAGA' : '');
-    setQuickCustomNumber(10);
+    setQuickCustomName('');
+    setQuickCustomNumber('');
   };
 
-  // Checkout Modal State
+  // Checkout Modal State (ZERO predetermined customer/payment data)
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState<'form' | 'processing' | 'success'>('form');
   const [paymentMethod, setPaymentMethod] = useState<'qr' | 'card' | 'tigo'>('qr');
-  const [cardNumber, setCardNumber] = useState('4532 •••• •••• 8821');
-  const [cardExpiry, setCardExpiry] = useState('11/28');
-  const [cardCvv, setCardCvv] = useState('842');
-  const [cardHolder, setCardHolder] = useState('Martín Careaga');
-  const [customerPhone, setCustomerPhone] = useState(whatsappDisplay);
+  const [cardNumber, setCardNumber] = useState('');
+  const [cardExpiry, setCardExpiry] = useState('');
+  const [cardCvv, setCardCvv] = useState('');
+  const [cardHolder, setCardHolder] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
   const [orderNumber, setOrderNumber] = useState('');
@@ -117,40 +177,21 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
     const activeShipping = snapshot ? snapshot.shipping : shipping;
     const activeTotal = snapshot ? snapshot.total : total;
     const activeMethod = snapshot ? snapshot.paymentMethod : paymentMethod;
-    const code = customOrderCode || snapshot?.orderNumber || orderNumber || `MC-${Math.floor(100000 + Math.random() * 900000)}`;
+    const code =
+      customOrderCode || snapshot?.orderNumber || orderNumber || `MC-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    const itemsText = activeItems.length > 0
-      ? activeItems
-          .map(
-            (i, idx) =>
-              `${idx + 1}. *${i.product.name}* (x${i.quantity})\n   • Talla: ${i.selectedSize}${
-                i.customName ? `\n   • Personalización: "${i.customName}" (#${i.customNumber || 10})` : ''
-              }\n   • Precio: Bs. ${i.product.price * i.quantity} BOB`
-          )
-          .join('\n')
-      : '• 1x Camiseta Oficial Titular MC 2026/27 (Talla M)';
-
-    const methodLabel =
-      activeMethod === 'qr'
-        ? 'Pago QR Simple Bolivia (ASOBAN / Banco Central)'
-        : activeMethod === 'card'
-        ? 'Tarjeta Débito/Crédito (Libélula / Red Enlace)'
-        : 'Tigo Money Bolivia';
-
-    const text =
-      `🏆 *NUEVO PEDIDO - CLUB MC & ESCUELA MARTÍN CAREAGA*\n\n` +
-      `📦 *Código de Orden:* ${code}\n` +
-      `👤 *Cliente:* ${cardHolder || 'Aficionado MC'}\n` +
-      `📱 *Teléfono:* ${customerPhone || whatsappDisplay}\n` +
-      `📍 *Dirección de Entrega:* ${customerAddress || 'Entrega en Bolivia'}\n` +
-      `💳 *Pasarela Seleccionada:* ${methodLabel}\n\n` +
-      `📋 *DETALLE DEL PEDIDO:*\n${itemsText}\n\n` +
-      `💰 *Subtotal:* Bs. ${activeSubtotal} BOB\n` +
-      `🚚 *Envío:* ${activeShipping === 0 ? 'GRATIS (+Bs. 300)' : `Bs. ${activeShipping} BOB`}\n` +
-      `🔥 *TOTAL A PAGAR:* Bs. ${activeTotal} BOB\n\n` +
-      `Hola Escuela Martín Careaga, acabo de solicitar mi pedido en la web oficial. Adjunto esta notificación para la confirmación de tallas y despacho inmediato.`;
-
-    return `https://wa.me/${whatsappClean}?text=${encodeURIComponent(text)}`;
+    return buildStoreOrderWhatsAppUrl({
+      whatsappClean,
+      orderCode: code,
+      customerName: snapshot ? snapshot.customerName : cardHolder,
+      customerPhone: snapshot ? snapshot.customerPhone : customerPhone,
+      customerAddress: snapshot ? snapshot.customerAddress : customerAddress,
+      paymentMethod: activeMethod,
+      items: activeItems,
+      subtotal: activeSubtotal,
+      shipping: activeShipping,
+      total: activeTotal,
+    });
   };
 
   const handleStartCheckout = () => {
@@ -166,12 +207,15 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
     playUiClick();
     setCheckoutStep('processing');
 
-    // Snapshot order details before cart is cleared
+    // Snapshot order details before cart and form are cleared
     const itemsSnapshot = cart.map((item) => ({ ...item }));
     const subtotalSnapshot = subtotal;
     const shippingSnapshot = shipping;
     const totalSnapshot = total;
     const methodSnapshot = paymentMethod;
+    const nameSnapshot = cardHolder.trim();
+    const phoneSnapshot = customerPhone.trim();
+    const addressSnapshot = customerAddress.trim();
 
     setTimeout(() => {
       const generatedOrder = `MC-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -182,7 +226,10 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
         subtotal: subtotalSnapshot,
         shipping: shippingSnapshot,
         total: totalSnapshot,
-        paymentMethod: methodSnapshot
+        paymentMethod: methodSnapshot,
+        customerName: nameSnapshot,
+        customerPhone: phoneSnapshot,
+        customerAddress: addressSnapshot,
       });
       setCheckoutStep('success');
       playGoalCheer();
@@ -199,6 +246,13 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
       }
 
       onClearCart();
+      setCardHolder('');
+      setCustomerPhone('');
+      setCustomerEmail('');
+      setCustomerAddress('');
+      setCardNumber('');
+      setCardExpiry('');
+      setCardCvv('');
     }, 1800);
   };
 
@@ -286,7 +340,7 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
       {/* FEATURED: 3D JERSEY CUSTOMIZER SHOWCASE */}
       <div className="mb-14">
         <JerseyCustomizer3D
-          product={productList[0] || PRODUCTS_DATA[0]}
+          product={productList.find((p) => p.customizable) || productList[0] || PRODUCTS_DATA[0]}
           onAddToCart={onAddToCart}
         />
       </div>
@@ -527,18 +581,18 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
                     Abrir Simulador 3D
                   </button>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
                     <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-0.5">
-                      Nombre en Dorsal
+                      Nombre en Dorsal (Opcional)
                     </label>
                     <input
                       type="text"
                       maxLength={14}
                       value={quickCustomName}
                       onChange={(e) => setQuickCustomName(e.target.value.toUpperCase())}
-                      placeholder="Ej: CAREAGA"
-                      className="w-full bg-white dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white uppercase font-mono"
+                      placeholder="Ej: TU APELLIDO"
+                      className="w-full bg-white dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white uppercase font-mono placeholder:text-slate-400 dark:placeholder:text-neutral-600"
                     />
                   </div>
                   <div>
@@ -550,8 +604,17 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
                       min={1}
                       max={99}
                       value={quickCustomNumber}
-                      onChange={(e) => setQuickCustomNumber(Math.max(1, Math.min(99, Number(e.target.value) || 10)))}
-                      className="w-full bg-white dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white font-mono"
+                      placeholder="Ej: 10"
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setQuickCustomNumber('');
+                          return;
+                        }
+                        const num = Math.max(1, Math.min(99, parseInt(raw, 10) || 1));
+                        setQuickCustomNumber(String(num));
+                      }}
+                      className="w-full bg-white dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white font-mono placeholder:text-slate-400 dark:placeholder:text-neutral-600"
                     />
                   </div>
                 </div>
@@ -595,14 +658,21 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
                 type="button"
                 onClick={() => {
                   playUiClick();
-                  for (let i = 0; i < quickQty; i++) {
-                    onAddToCart(
-                      selectedProductForQuickAdd,
-                      quickSize,
-                      selectedProductForQuickAdd.customizable ? quickCustomName : undefined,
-                      selectedProductForQuickAdd.customizable ? quickCustomNumber : undefined
-                    );
-                  }
+                  const parsedName =
+                    selectedProductForQuickAdd.customizable && quickCustomName.trim()
+                      ? quickCustomName.trim()
+                      : undefined;
+                  const parsedNum =
+                    selectedProductForQuickAdd.customizable && quickCustomNumber.trim() !== ''
+                      ? Number(quickCustomNumber)
+                      : undefined;
+                  onAddToCart(
+                    selectedProductForQuickAdd,
+                    quickSize,
+                    parsedName,
+                    parsedNum,
+                    quickQty
+                  );
                   setSelectedProductForQuickAdd(null);
                   setIsCartOpen(true);
                 }}
@@ -614,9 +684,11 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
 
               <a
                 href={`https://wa.me/${whatsappClean}?text=${encodeURIComponent(
-                  `Hola Escuela Martín Careaga, quisiera comprar:\n• Producto: ${selectedProductForQuickAdd.name}\n• Talle: ${quickSize}\n• Cantidad: ${quickQty}\n• Precio: Bs. ${selectedProductForQuickAdd.price * quickQty} BOB${
-                    selectedProductForQuickAdd.customizable
-                      ? `\n• Estampado: "${quickCustomName}" (#${quickCustomNumber})`
+                  `Hola Club MC Emprender, quisiera comprar:\n• Producto: ${selectedProductForQuickAdd.name}\n• Talle: ${quickSize}\n• Cantidad: ${quickQty}\n• Precio: Bs. ${selectedProductForQuickAdd.price * quickQty} BOB${
+                    selectedProductForQuickAdd.customizable && (quickCustomName.trim() || quickCustomNumber.trim())
+                      ? `\n• Estampado: "${quickCustomName.trim() || 'Sin nombre'}"${
+                          quickCustomNumber.trim() ? ` (#${quickCustomNumber.trim()})` : ''
+                        }`
                       : ''
                   }`
                 )}`}
@@ -792,6 +864,18 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
                     <MessageSquare className="w-3.5 h-3.5" />
                     <span>Pedir Directo por WhatsApp</span>
                   </a>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiClick();
+                      onClearCart();
+                    }}
+                    className="w-full py-2 text-[11px] font-mono text-slate-500 dark:text-neutral-400 hover:text-red-600 dark:hover:text-red-400 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Vaciar Carrito</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -853,7 +937,7 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
                       required
                       value={cardHolder}
                       onChange={(e) => setCardHolder(e.target.value)}
-                      placeholder="Ej: Martín Careaga"
+                      placeholder="Ej: Tu nombre completo"
                       className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#E6002B]"
                     />
                   </div>
@@ -866,7 +950,7 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
                       required
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
-                      placeholder="+591 76543210"
+                      placeholder="Ej: +591 7XXXXXXX"
                       className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-neutral-500 focus:outline-none focus:border-[#E6002B]"
                     />
                   </div>
@@ -968,9 +1052,11 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
                       </label>
                       <input
                         type="text"
+                        required={paymentMethod === 'card'}
+                        placeholder="0000 0000 0000 0000"
                         value={cardNumber}
                         onChange={(e) => setCardNumber(e.target.value)}
-                        className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono-numbers focus:outline-none focus:border-[#E6002B]"
+                        className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono-numbers placeholder:text-slate-400 dark:placeholder:text-neutral-600 focus:outline-none focus:border-[#E6002B]"
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
@@ -980,9 +1066,11 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
                         </label>
                         <input
                           type="text"
+                          required={paymentMethod === 'card'}
+                          placeholder="MM/AA"
                           value={cardExpiry}
                           onChange={(e) => setCardExpiry(e.target.value)}
-                          className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono-numbers focus:outline-none focus:border-[#E6002B]"
+                          className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono-numbers placeholder:text-slate-400 dark:placeholder:text-neutral-600 focus:outline-none focus:border-[#E6002B]"
                         />
                       </div>
                       <div>
@@ -991,10 +1079,12 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
                         </label>
                         <input
                           type="password"
+                          required={paymentMethod === 'card'}
                           maxLength={4}
+                          placeholder="123"
                           value={cardCvv}
                           onChange={(e) => setCardCvv(e.target.value)}
-                          className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono-numbers focus:outline-none focus:border-[#E6002B]"
+                          className="w-full bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono-numbers placeholder:text-slate-400 dark:placeholder:text-neutral-600 focus:outline-none focus:border-[#E6002B]"
                         />
                       </div>
                     </div>

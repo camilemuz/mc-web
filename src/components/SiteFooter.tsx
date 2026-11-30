@@ -76,15 +76,22 @@ export const SiteFooter: React.FC<SiteFooterProps> = () => {
                 <span className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 uppercase tracking-wider block">
                   {clubInfo.clubName}
                 </span>
-                <a
-                  href={clubInfo.mapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={playUiClick}
-                  className="text-[11px] font-mono text-[#E6002B] hover:underline flex items-center gap-1 mt-0.5"
-                >
-                  <span>{clubInfo.complexName} · {clubInfo.zone}</span>
-                </a>
+                <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1">
+                  {((clubInfo && content.branches) || [])
+                    .filter((b) => b.active)
+                    .map((b) => (
+                      <a
+                        key={b.id}
+                        href={b.mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={playUiClick}
+                        className="text-[11px] font-mono text-[#E6002B] hover:underline inline-flex items-center gap-1"
+                      >
+                        <span>{b.name} · {b.zone}</span>
+                      </a>
+                    ))}
+                </div>
               </div>
             </div>
 
@@ -199,7 +206,7 @@ export const SiteFooter: React.FC<SiteFooterProps> = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-lg bg-white dark:bg-[#0E0E12] border border-slate-200 dark:border-neutral-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-4"
+            className="relative w-full max-w-lg max-h-[90vh] overflow-y-auto bg-white dark:bg-[#0E0E12] border border-slate-200 dark:border-neutral-800 rounded-2xl p-6 sm:p-8 shadow-2xl space-y-4"
           >
             <button
               type="button"
@@ -214,7 +221,7 @@ export const SiteFooter: React.FC<SiteFooterProps> = () => {
             </h3>
             {legalModal === 'legal' ? (
               <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed font-sans">
-                Este sitio web pertenece a {clubInfo.clubName} con sede en {clubInfo.address}. Todos los escudos, fotografías, programas deportivos e indumentaria oficial mostrados son propiedad institucional del Club MC.
+                Este sitio web pertenece a {clubInfo.clubName} con sucursales activas en {(content.branches || []).filter((b) => b.active).map((b) => `${b.name} (${b.zone})`).join(', ') || clubInfo.address}. Todos los escudos, fotografías, programas deportivos e indumentaria oficial mostrados son propiedad institucional del Club MC.
               </p>
             ) : (
               <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed font-sans">

@@ -1,8 +1,28 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { playUiClick, playWhoosh, playGoalCheer } from '../utils/soundEffects';
 import { Award, BookOpen, Shield, Target, Users, CheckCircle, ArrowRight } from 'lucide-react';
 import { AcademyLead } from '../types';
 import { useSiteContent } from '../utils/ContentContext';
+
+export function buildAcademyWhatsAppUrl(params: {
+  whatsappRaw: string;
+  studentName: string;
+  ageCategory: string;
+  parentName: string;
+  parentPhone: string;
+  branch: string;
+}): string {
+  const whatsappClean = params.whatsappRaw.replace(/[^0-9]/g, '') || '59176543210';
+  const text =
+    `⚽ *SOLICITUD DE CLASE DE PRUEBA - ESCUELA MARTÍN CAREAGA*\n\n` +
+    `👤 *Alumno:* ${params.studentName}\n` +
+    `🎂 *Categoría:* ${params.ageCategory}\n` +
+    `👨‍👩‍👦 *Tutor:* ${params.parentName}\n` +
+    `📱 *Teléfono:* ${params.parentPhone}\n` +
+    `🏟️ *Sucursal de Preferencia:* ${params.branch}\n\n` +
+    `Hola Club MC Emprender, acabo de registrar la solicitud en la web oficial y deseo confirmar el día y horario del entrenamiento.`;
+  return `https://wa.me/${whatsappClean}?text=${encodeURIComponent(text)}`;
+}
 
 interface AcademySectionProps {
   onNewLead?: (lead: AcademyLead) => void;
@@ -11,15 +31,30 @@ interface AcademySectionProps {
 export const AcademySection: React.FC<AcademySectionProps> = ({ onNewLead }) => {
   const { content } = useSiteContent();
   const clubInfo = content.clubInfo;
-  const whatsappClean = clubInfo.whatsapp.replace(/[^0-9]/g, '');
+
+  const allBranches = content.branches || [];
+  const activeBranches = allBranches.filter((b) => b.active);
+  const displayBranches = activeBranches.length > 0 ? activeBranches : allBranches;
+  const activeZonesSummary =
+    displayBranches.map((b) => b.zone).join(' · ') || `${clubInfo.complexName} (${clubInfo.zone})`;
 
   const [selectedCategory, setSelectedCategory] = useState<'semillero' | 'tecnificacion' | 'elite'>('semillero');
   const [registrationSubmitted, setRegistrationSubmitted] = useState(false);
   const [studentName, setStudentName] = useState('');
   const [parentName, setParentName] = useState('');
   const [parentPhone, setParentPhone] = useState('');
-  const [selectedAge, setSelectedAge] = useState('Sub-12');
-  const [selectedBranch, setSelectedBranch] = useState('Complejo Deportivo Social Litoral (Bajo Següencoma)');
+  const [selectedAge, setSelectedAge] = useState('Sub-11');
+  const [selectedBranch, setSelectedBranch] = useState(() =>
+    displayBranches[0] ? `${displayBranches[0].name} (${displayBranches[0].zone})` : clubInfo.complexName
+  );
+  const [lastWhatsappUrl, setLastWhatsappUrl] = useState('');
+
+  useEffect(() => {
+    const branchOptions = displayBranches.map((b) => `${b.name} (${b.zone})`);
+    if (branchOptions.length > 0 && !branchOptions.includes(selectedBranch)) {
+      setSelectedBranch(branchOptions[0]);
+    }
+  }, [displayBranches, selectedBranch]);
 
   const handleRegister = (e: React.FormEvent) => {
     e.preventDefault();
@@ -28,14 +63,28 @@ export const AcademySection: React.FC<AcademySectionProps> = ({ onNewLead }) => 
     if (onNewLead) {
       onNewLead({
         id: `lead-${Date.now()}`,
-        studentName,
+        studentName: studentName.trim(),
         ageCategory: selectedAge,
-        parentName,
-        parentPhone,
+        parentName: parentName.trim(),
+        parentPhone: parentPhone.trim(),
         branch: selectedBranch,
-        createdAt: 'Hoy, 2026',
-        status: 'Pendiente'
+        createdAt: new Date().toLocaleDateString('es-BO', { day: '2-digit', month: 'short' }),
+        status: 'Nuevo'
       });
+    }
+    const waUrl = buildAcademyWhatsAppUrl({
+      whatsappRaw: clubInfo.whatsapp,
+      studentName: studentName.trim(),
+      ageCategory: selectedAge,
+      parentName: parentName.trim(),
+      parentPhone: parentPhone.trim(),
+      branch: selectedBranch,
+    });
+    setLastWhatsappUrl(waUrl);
+    try {
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    } catch {
+      // Fallback link rendered in UI
     }
   };
 
@@ -124,7 +173,7 @@ export const AcademySection: React.FC<AcademySectionProps> = ({ onNewLead }) => 
             PROGRAMAS POR EDADES
           </h3>
 
-          <div className="grid grid-cols-3 gap-2 mb-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-6">
             {[
               { id: 'semillero', title: 'Semillero (Sub-6 a Sub-10)' },
               { id: 'tecnificacion', title: 'Desarrollo (Sub-11 a Sub-14)' },
@@ -153,14 +202,14 @@ export const AcademySection: React.FC<AcademySectionProps> = ({ onNewLead }) => 
               <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
                 Foco en la psicomotricidad básica, el dominio del balón en espacios reducidos y el amor genuino por el juego. Los niños aprenden a compartir la pelota, respetar las reglas y disfrutar cada entrenamiento.
               </p>
-              <div className="grid grid-cols-2 gap-3 pt-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
                 <div className="p-3 bg-slate-50 dark:bg-neutral-900/70 rounded-lg border border-slate-200 dark:border-neutral-800">
                   <span className="text-slate-500 dark:text-neutral-500 uppercase text-[10px] block">Horarios Oficiales</span>
-                  <span className="font-semibold text-[#E6002B]">15:00 a 16:30 hs</span>
+                  <span className="font-semibold text-[#E6002B]">{clubInfo.scheduleGroup1}</span>
                 </div>
                 <div className="p-3 bg-slate-50 dark:bg-neutral-900/70 rounded-lg border border-slate-200 dark:border-neutral-800">
-                  <span className="text-slate-500 dark:text-neutral-500 uppercase text-[10px] block">Canchas & Sede</span>
-                  <span className="font-semibold text-slate-900 dark:text-white">Complejo Deportivo Social Litoral (Bajo Següencoma)</span>
+                  <span className="text-slate-500 dark:text-neutral-500 uppercase text-[10px] block">Sucursales Oficiales</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">{activeZonesSummary}</span>
                 </div>
               </div>
             </div>
@@ -172,14 +221,14 @@ export const AcademySection: React.FC<AcademySectionProps> = ({ onNewLead }) => 
               <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
                 Entrenamiento enfocado en la comprensión posicional, perfiles corporales en la recepción, golpeo con ambas piernas y transiciones rápidas de defensa a ataque.
               </p>
-              <div className="grid grid-cols-2 gap-3 pt-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
                 <div className="p-3 bg-slate-50 dark:bg-neutral-900/70 rounded-lg border border-slate-200 dark:border-neutral-800">
                   <span className="text-slate-500 dark:text-neutral-500 uppercase text-[10px] block">Horarios Oficiales</span>
-                  <span className="font-semibold text-[#E6002B]">15:00 a 16:30 hs</span>
+                  <span className="font-semibold text-[#E6002B]">{clubInfo.scheduleGroup1}</span>
                 </div>
                 <div className="p-3 bg-slate-50 dark:bg-neutral-900/70 rounded-lg border border-slate-200 dark:border-neutral-800">
-                  <span className="text-slate-500 dark:text-neutral-500 uppercase text-[10px] block">Canchas & Sede</span>
-                  <span className="font-semibold text-slate-900 dark:text-white">Complejo Deportivo Social Litoral (Bajo Següencoma)</span>
+                  <span className="text-slate-500 dark:text-neutral-500 uppercase text-[10px] block">Sucursales Oficiales</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">{activeZonesSummary}</span>
                 </div>
               </div>
             </div>
@@ -191,14 +240,14 @@ export const AcademySection: React.FC<AcademySectionProps> = ({ onNewLead }) => 
               <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
                 Régimen similar al Primer Plantel: preparación física con GPS, análisis de video táctico, trabajo específico por puestos y participación en los torneos más competitivos de la región.
               </p>
-              <div className="grid grid-cols-2 gap-3 pt-2 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
                 <div className="p-3 bg-slate-50 dark:bg-neutral-900/70 rounded-lg border border-slate-200 dark:border-neutral-800">
                   <span className="text-slate-500 dark:text-neutral-500 uppercase text-[10px] block">Horarios Oficiales</span>
-                  <span className="font-semibold text-[#E6002B]">16:30 a 18:00 hs</span>
+                  <span className="font-semibold text-[#E6002B]">{clubInfo.scheduleGroup2}</span>
                 </div>
                 <div className="p-3 bg-slate-50 dark:bg-neutral-900/70 rounded-lg border border-slate-200 dark:border-neutral-800">
-                  <span className="text-slate-500 dark:text-neutral-500 uppercase text-[10px] block">Canchas & Sede</span>
-                  <span className="font-semibold text-slate-900 dark:text-white">Complejo Deportivo Social Litoral (Bajo Següencoma)</span>
+                  <span className="text-slate-500 dark:text-neutral-500 uppercase text-[10px] block">Sucursales Oficiales</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">{activeZonesSummary}</span>
                 </div>
               </div>
             </div>
@@ -228,27 +277,29 @@ export const AcademySection: React.FC<AcademySectionProps> = ({ onNewLead }) => 
                 ¡Solicitud Registrada en el Club!
               </h4>
               <p className="text-xs text-slate-600 dark:text-neutral-300 leading-relaxed">
-                Hemos registrado a <strong className="text-slate-900 dark:text-white">{studentName}</strong> ({selectedAge}) para la sede {selectedBranch}.
+                Hemos registrado a <strong className="text-slate-900 dark:text-white">{studentName}</strong> ({selectedAge}) para <strong className="text-slate-900 dark:text-white">{selectedBranch}</strong> y abrimos WhatsApp automáticamente para confirmar tu clase de prueba.
               </p>
 
               <div className="pt-2 max-w-sm mx-auto space-y-2">
                 <a
-                  href={`https://wa.me/${whatsappClean}?text=${encodeURIComponent(
-                    `⚽ *SOLICITUD DE CLASE DE PRUEBA - ESCUELA MARTÍN CAREAGA*\n\n` +
-                    `👤 *Alumno:* ${studentName}\n` +
-                    `🎂 *Categoría:* ${selectedAge}\n` +
-                    `👨‍👩‍👦 *Tutor:* ${parentName}\n` +
-                    `📱 *Teléfono:* ${parentPhone}\n` +
-                    `🏟️ *Sede de Preferencia:* ${selectedBranch}\n\n` +
-                    `Hola, acabo de registrar la solicitud en la web oficial y deseo confirmar el día y horario del entrenamiento de bienvenida.`
-                  )}`}
+                  href={
+                    lastWhatsappUrl ||
+                    buildAcademyWhatsAppUrl({
+                      whatsappRaw: clubInfo.whatsapp,
+                      studentName,
+                      ageCategory: selectedAge,
+                      parentName,
+                      parentPhone,
+                      branch: selectedBranch,
+                    })
+                  }
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={playUiClick}
                   className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <ArrowRight className="w-4 h-4" />
-                  <span>Notificar Inscripción por WhatsApp ({clubInfo.whatsapp})</span>
+                  <span>Abrir Chat WhatsApp ({clubInfo.whatsapp})</span>
                 </a>
               </div>
 
@@ -259,6 +310,7 @@ export const AcademySection: React.FC<AcademySectionProps> = ({ onNewLead }) => 
                     setStudentName('');
                     setParentName('');
                     setParentPhone('');
+                    setLastWhatsappUrl('');
                     setRegistrationSubmitted(false);
                   }}
                   className="mt-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-slate-900 dark:text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors"
@@ -283,7 +335,7 @@ export const AcademySection: React.FC<AcademySectionProps> = ({ onNewLead }) => 
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                     Categoría / Edad
@@ -305,16 +357,18 @@ export const AcademySection: React.FC<AcademySectionProps> = ({ onNewLead }) => 
 
                 <div>
                   <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-neutral-400 block mb-1">
-                    Sede de Preferencia
+                    Sucursal de Preferencia
                   </label>
                   <select
                     value={selectedBranch}
                     onChange={(e) => setSelectedBranch(e.target.value)}
                     className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-800 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
                   >
-                    <option value="Complejo Deportivo Social Litoral (Bajo Següencoma)">Complejo Social Litoral (Bajo Següencoma)</option>
-                    <option value="Sede Central - Cancha 1">Complejo Social Litoral - Cancha Sintética</option>
-                    <option value="Sede Central - Cancha 2">Complejo Social Litoral - Cancha Césped Natural</option>
+                    {displayBranches.map((b) => (
+                      <option key={b.id} value={`${b.name} (${b.zone})`}>
+                        {b.name} — {b.zone}{b.daysNote ? ` (${b.daysNote})` : ''}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

@@ -15,10 +15,13 @@ import {
   handleFirestoreError,
 } from '../firebase';
 
+export type AdminRole = 'owner' | 'admin' | 'marketing' | null;
+
 interface AuthContextType {
   user: User | null;
   isAdmin: boolean;
   isOwner: boolean;
+  userRole: AdminRole;
   authReady: boolean;
   authError: string | null;
   signInWithGoogle: () => Promise<boolean>;
@@ -32,25 +35,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
+  const [userRole, setUserRole] = useState<AdminRole>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
   const checkAdminAccess = useCallback(async (
     firebaseUser: User | null
-  ): Promise<{ isAdmin: boolean; isOwner: boolean; reason?: string }> => {
+  ): Promise<{ isAdmin: boolean; isOwner: boolean; role: AdminRole; reason?: string }> => {
     if (!firebaseUser || !firebaseUser.email) {
-      return { isAdmin: false, isOwner: false, reason: 'No se recibió un correo electrónico válido desde Google.' };
+      return { isAdmin: false, isOwner: false, role: null, reason: 'No se recibió un correo electrónico válido desde Google.' };
     }
     if (!firebaseUser.emailVerified) {
       return {
         isAdmin: false,
         isOwner: false,
+        role: null,
         reason: `El correo ${firebaseUser.email} no figura como verificado en Google/Firebase.`,
       };
     }
     const normalizedEmail = firebaseUser.email.trim().toLowerCase();
     if (normalizedEmail === ADMIN_EMAIL.toLowerCase()) {
-      return { isAdmin: true, isOwner: true };
+      return { isAdmin: true, isOwner: true, role: 'owner' };
     }
     try {
       const adminSnap = await getDoc(doc(db, 'admins', normalizedEmail));
@@ -60,16 +65,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return {
           isAdmin: false,
           isOwner: false,
+          role: null,
           reason: `La cuenta ${normalizedEmail} no está autorizada. Pide al propietario principal (${ADMIN_EMAIL}) que agregue tu correo en el Panel Admin → Equipo & Marketing.`,
         };
       }
-      return { isAdmin: true, isOwner: false };
+      return { isAdmin: true, isOwner: false, role: role as 'admin' | 'marketing' };
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, `admins/${normalizedEmail}`, false);
       const errMsg = error instanceof Error ? error.message : String(error);
       return {
         isAdmin: false,
         isOwner: false,
+        role: null,
         reason: `Error al verificar permisos en Firestore (${errMsg}). Verifica que las reglas de Firestore estén publicadas.`,
       };
     }
@@ -82,9 +89,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const access = await checkAdminAccess(firebaseUser);
         setIsAdmin(access.isAdmin);
         setIsOwner(access.isOwner);
+        setUserRole(access.role);
       } else {
         setIsAdmin(false);
         setIsOwner(false);
+        setUserRole(null);
       }
       setAuthReady(true);
     });
@@ -98,6 +107,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const access = await checkAdminAccess(result.user);
       setIsAdmin(access.isAdmin);
       setIsOwner(access.isOwner);
+      setUserRole(access.role);
       if (!access.isAdmin) {
         setAuthError(
           access.reason ||
@@ -146,6 +156,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await signOut(auth);
       setIsAdmin(false);
       setIsOwner(false);
+      setUserRole(null);
     } catch {
       // Ignore signout errors
     }
@@ -159,6 +170,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         isAdmin,
         isOwner,
+        userRole,
         authReady,
         authError,
         signInWithGoogle,
