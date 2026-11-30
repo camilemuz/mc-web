@@ -372,6 +372,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     content.memberships?.[0]?.monthly ?? 300
   );
 
+  useEffect(() => {
+    const cloudMonthly = content.memberships?.[0]?.monthly;
+    if (typeof cloudMonthly === 'number' && !Number.isNaN(cloudMonthly)) {
+      setBulkMonthlyFee(cloudMonthly);
+    }
+  }, [content.memberships?.[0]?.monthly]);
+
   // Product Form State & Filter
   const [isAddingProduct, setIsAddingProduct] = useState(false);
   const [newProductName, setNewProductName] = useState('');
@@ -3596,7 +3603,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       Membresías & Planes Formativos en Bolivianos (Bs.)
                     </h4>
                     <p className="text-xs text-slate-600 dark:text-neutral-400">
-                      Edita las cuotas mensuales, anuales y los beneficios incluidos en cada plan.
+                      Edita la mensualidad en Bs. y los beneficios incluidos en cada categoría formativa.
                     </p>
                   </div>
                   <button
@@ -3611,10 +3618,10 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 <div className="p-4 bg-white dark:bg-neutral-900/80 border border-[#E6002B]/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <span className="text-xs font-bold text-slate-900 dark:text-white block">
-                      Cuota Mensual Única (Categorías Formativas · excepto Primer Plantel)
+                      Mensualidad Única (Categorías Formativas · excepto Primer Plantel)
                     </span>
                     <span className="text-[11px] text-slate-600 dark:text-neutral-400">
-                      Actualiza el costo mensual estándar (por defecto 300 Bs.) para todas las categorías en un clic.
+                      Edita el monto mensual estándar (300 Bs. por defecto) y aplícalo a todas las categorías en un clic.
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -3623,9 +3630,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       min={0}
                       value={bulkMonthlyFee}
                       onChange={(e) => setBulkMonthlyFee(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-24 bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white font-mono text-right"
+                      className="w-24 bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white font-mono text-right tabular-nums"
                     />
-                    <span className="text-xs font-mono text-slate-600 dark:text-neutral-400">Bs.</span>
+                    <span className="text-xs font-mono text-slate-600 dark:text-neutral-400">Bs./mes</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -3633,10 +3640,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         const updated = content.memberships.map((m) => ({
                           ...m,
                           monthly: bulkMonthlyFee,
-                          annual: bulkMonthlyFee * 10,
                         }));
                         updateMemberships(updated);
-                        triggerSaveNotification(`¡Cuota mensual actualizada a ${bulkMonthlyFee} Bs.!`);
+                        triggerSaveNotification(`¡Mensualidad actualizada a ${bulkMonthlyFee} Bs.!`);
                       }}
                       className="px-3.5 py-1.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold rounded-lg cursor-pointer transition-colors"
                     >
@@ -3657,19 +3663,22 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             type="text"
                             value={plan.name}
                             onChange={(e) => {
-                              const updated = [...content.memberships];
-                              updated[pIdx].name = e.target.value;
+                              const updated = content.memberships.map((item, i) =>
+                                i === pIdx ? { ...item, name: e.target.value } : item
+                              );
                               updateMemberships(updated);
                             }}
                             className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1 text-sm font-bold text-slate-900 dark:text-white w-full mr-2"
                           />
                           <button
+                            type="button"
                             onClick={() => {
-                              const updated = [...content.memberships];
-                              updated[pIdx].featured = !updated[pIdx].featured;
+                              const updated = content.memberships.map((item, i) =>
+                                i === pIdx ? { ...item, featured: !item.featured } : item
+                              );
                               updateMemberships(updated);
                             }}
-                            className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase font-bold shrink-0 ${
+                            className={`px-2 py-0.5 rounded text-[10px] font-mono uppercase font-bold shrink-0 cursor-pointer ${
                               plan.featured ? 'bg-[#E6002B] text-white' : 'bg-slate-100 dark:bg-neutral-800 text-slate-600 dark:text-neutral-400'
                             }`}
                           >
@@ -3677,33 +3686,24 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="text-[10px] text-slate-600 dark:text-neutral-400 block font-mono">Mensual (Bs.)</label>
-                            <input
-                              type="number"
-                              value={plan.monthly}
-                              onChange={(e) => {
-                                const updated = [...content.memberships];
-                                updated[pIdx].monthly = Number(e.target.value);
-                                updateMemberships(updated);
-                              }}
-                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded px-2 py-1 text-xs text-slate-900 dark:text-white font-bold"
-                            />
-                          </div>
-                          <div>
-                            <label className="text-[10px] text-slate-600 dark:text-neutral-400 block font-mono">Anual (Bs.)</label>
-                            <input
-                              type="number"
-                              value={plan.annual}
-                              onChange={(e) => {
-                                const updated = [...content.memberships];
-                                updated[pIdx].annual = Number(e.target.value);
-                                updateMemberships(updated);
-                              }}
-                              className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded px-2 py-1 text-xs text-slate-900 dark:text-white font-bold"
-                            />
-                          </div>
+                        <div>
+                          <label className="text-[10px] text-slate-600 dark:text-neutral-400 block font-mono mb-1">
+                            Mensualidad (Bs. / mes)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={plan.monthly}
+                            onChange={(e) => {
+                              const nextMonthly = Math.max(0, Number(e.target.value) || 0);
+                              const updated = content.memberships.map((item, i) =>
+                                i === pIdx ? { ...item, monthly: nextMonthly } : item
+                              );
+                              updateMemberships(updated);
+                              if (pIdx === 0) setBulkMonthlyFee(nextMonthly);
+                            }}
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-sm text-slate-900 dark:text-white font-bold font-mono tabular-nums"
+                          />
                         </div>
 
                         <div>

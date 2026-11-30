@@ -213,7 +213,6 @@ export const MEMBERSHIPS_DATA = [
     id: 'base',
     name: 'Escuela Base (Sub 7 - Sub 13)',
     monthly: 300,
-    annual: 3000,
     tagline: 'Iniciación lúdica, coordinación y fundamentos.',
     features: [
       'Inscripción gratuita (0 Bs.)',
@@ -228,7 +227,6 @@ export const MEMBERSHIPS_DATA = [
     id: 'formativo',
     name: 'Formativa & Juveniles (Sub 15 - Sub 19)',
     monthly: 300,
-    annual: 3000,
     tagline: 'Desarrollo competitivo, táctica y torneos.',
     features: [
       'Inscripción gratuita (0 Bs.)',

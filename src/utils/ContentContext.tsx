@@ -58,7 +58,7 @@ export interface MembershipPlan {
   id: string;
   name: string;
   monthly: number;
-  annual: number;
+  annual?: number;
   tagline: string;
   features: string[];
   cta: string;
