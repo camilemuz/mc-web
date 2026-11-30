@@ -131,3 +131,27 @@ export interface AcademyLead {
   createdAt: string;
   status: 'Nuevo' | 'Contactado' | 'Prueba Asignada' | 'Inscrito';
 }
+
+export type PushTopic = 'partidos' | 'noticias' | 'avisos';
+
+export type ClubAlertCategory = 'partido' | 'noticia' | 'aviso';
+
+export interface ClubAlert {
+  id: string;
+  title: string;
+  body: string;
+  category: ClubAlertCategory;
+  urgent: boolean;
+  linkSection?: string;
+  createdBy: string;
+  createdAtLabel: string;
+  createdAtMs?: number;
+}
+
+export interface PushSubscriptionRecord {
+  id: string;
+  token: string;
+  mode: 'fcm' | 'browser';
+  topics: PushTopic[];
+  platform: string;
+}

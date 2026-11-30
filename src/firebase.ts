@@ -1,6 +1,6 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { initializeFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import { initializeFirestore, getFirestore, Firestore } from 'firebase/firestore';
 
 // Public Web SDK configuration for Firebase project: club-mc-web
 const firebaseConfig = {
@@ -14,10 +14,19 @@ const firebaseConfig = {
 
 export const ADMIN_EMAIL = 'lemuzmujiquita@gmail.com';
 
-export const app = initializeApp(firebaseConfig);
-export const db = initializeFirestore(app, {
-  experimentalAutoDetectLongPolling: true,
-});
+export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+
+function createFirestoreInstance(): Firestore {
+  try {
+    return initializeFirestore(app, {
+      experimentalForceLongPolling: true,
+    });
+  } catch {
+    return getFirestore(app);
+  }
+}
+
+export const db = createFirestoreInstance();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -173,18 +182,3 @@ export async function compressImageFile(
 
   return bestResult;
 }
-
-// Validate connection to Firestore on application boot
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.warn(
-        'Firestore aún no está activo en club-mc-web. Créalo en Firebase Console → Firestore Database.'
-      );
-    }
-  }
-}
-
-testConnection();

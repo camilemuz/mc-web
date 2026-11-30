@@ -19,6 +19,10 @@ service cloud.firestore {
       return emailId is string && emailId.size() >= 5 && emailId.size() <= 254 && emailId.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
     }
 
+    function isValidSubscriptionId(subId) {
+      return subId is string && subId.size() >= 16 && subId.size() <= 128 && subId.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -140,6 +144,30 @@ service cloud.firestore {
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
         && data.role is string && data.role in ['admin', 'marketing']
         && data.addedBy is string && data.addedBy == request.auth.token.email.lower() && data.addedBy.size() <= 254;
+    }
+
+    function isValidClubAlert(data, alertId) {
+      return data.keys().hasAll(['id', 'title', 'body', 'category', 'urgent', 'createdBy', 'createdAtLabel', 'createdAt'])
+        && data.keys().hasOnly(['id', 'title', 'body', 'category', 'urgent', 'linkSection', 'createdBy', 'createdAtLabel', 'createdAt'])
+        && data.id is string && data.id == alertId && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 400
+        && data.category is string && data.category in ['partido', 'noticia', 'aviso']
+        && data.urgent is bool
+        && (!('linkSection' in data) || (data.linkSection is string && data.linkSection.size() <= 64))
+        && data.createdBy is string && data.createdBy == request.auth.uid && data.createdBy.size() <= 128
+        && data.createdAtLabel is string && data.createdAtLabel.size() <= 64;
+    }
+
+    function isValidPushSubscription(data, subId) {
+      return data.keys().hasAll(['id', 'token', 'mode', 'topics', 'platform', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'token', 'mode', 'topics', 'platform', 'updatedAt'])
+        && data.id is string && data.id == subId && isValidSubscriptionId(data.id)
+        && data.token is string && data.token.size() >= 16 && data.token.size() <= 512
+        && data.mode is string && data.mode in ['fcm', 'browser']
+        && data.topics is list && data.topics.size() >= 1 && data.topics.size() <= 3 && data.topics[0] is string && data.topics.hasOnly(['partidos', 'noticias', 'avisos'])
+        && data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 80
+        && data.updatedAt == request.time;
     }
 
     // =========================================================
@@ -265,6 +293,44 @@ service cloud.firestore {
       allow delete: if isOwner()
         && isValidAdminEmailId(adminEmail)
         && adminEmail != 'lemuzmujiquita@gmail.com';
+    }
+
+    // =========================================================
+    // 7. CLUB PUSH ALERTS (Public Match/News Alerts, Admin Write)
+    // =========================================================
+    match /club_alerts/{alertId} {
+      allow get: if isValidId(alertId);
+      allow list: if true;
+      allow create: if isVerifiedUser()
+        && isValidId(alertId)
+        && isValidClubAlert(incoming(), alertId)
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(alertId)
+        && isValidClubAlert(incoming(), alertId)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'urgent', 'linkSection'])
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(alertId) && isAdmin();
+    }
+
+    // =========================================================
+    // 8. FCM PUSH SUBSCRIPTIONS (Admin-Only Reads, Token-Protected)
+    // =========================================================
+    match /push_subscriptions/{subId} {
+      allow get: if isVerifiedUser() && isValidSubscriptionId(subId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidSubscriptionId(subId)
+        && isValidPushSubscription(incoming(), subId);
+      allow update: if isValidSubscriptionId(subId)
+        && isValidPushSubscription(incoming(), subId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['token', 'mode', 'topics', 'platform', 'updatedAt']);
+      allow delete: if isValidSubscriptionId(subId)
+        && (isAdmin() || subId.size() >= 24);
     }
   }
 }

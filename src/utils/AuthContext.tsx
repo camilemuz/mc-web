@@ -29,7 +29,13 @@ interface AuthContextType {
   clearAuthError: () => void;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const globalForAuth = globalThis as typeof globalThis & {
+  __MC_AUTH_CONTEXT__?: React.Context<AuthContextType | undefined>;
+};
+
+const AuthContext =
+  globalForAuth.__MC_AUTH_CONTEXT__ ??
+  (globalForAuth.__MC_AUTH_CONTEXT__ = createContext<AuthContextType | undefined>(undefined));
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);

@@ -8,7 +8,8 @@ import {
   deleteDoc,
   serverTimestamp,
 } from 'firebase/firestore';
-import { Match, Product, Player, NewsArticle, AcademyLead, MatchEvent, ClubEvent } from '../types';
+import { Match, Product, Player, NewsArticle, AcademyLead, MatchEvent, ClubEvent, ClubAlert, ClubAlertCategory } from '../types';
+import { AdminPushAlertsTab } from './AdminPushAlertsTab';
 import { playUiClick, playGoalCheer } from '../utils/soundEffects';
 import {
   useSiteContent,
@@ -71,7 +72,8 @@ import {
   Compass,
   Sun,
   Moon,
-  Menu
+  Menu,
+  Bell
 } from 'lucide-react';
 
 interface AdminCMSModalProps {
@@ -89,6 +91,15 @@ interface AdminCMSModalProps {
   leads: AcademyLead[];
   onUpdateLeadStatus: (leadId: string, status: AcademyLead['status']) => void;
   onDeleteLead?: (leadId: string) => void;
+  alerts?: ClubAlert[];
+  onPublishAlert?: (payload: {
+    title: string;
+    body: string;
+    category: ClubAlertCategory;
+    urgent: boolean;
+    linkSection: string;
+  }) => Promise<boolean>;
+  onDeleteAlert?: (alertId: string) => Promise<void>;
   cloudSyncState?: SyncStatus;
   cloudSyncError?: string | null;
 }
@@ -106,6 +117,7 @@ type CMSTab =
   | 'store'
   | 'players'
   | 'news'
+  | 'alerts'
   | 'faq'
   | 'leads'
   | 'team'
@@ -135,6 +147,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   leads,
   onUpdateLeadStatus,
   onDeleteLead,
+  alerts = [],
+  onPublishAlert,
+  onDeleteAlert,
   cloudSyncState = 'idle',
   cloudSyncError = null,
 }) => {
@@ -815,6 +830,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     { id: 'memberships', label: 'Membresías & Cuotas', icon: CreditCard, category: 'Comercial' },
     { id: 'store', label: 'Tienda 3D & Stock', icon: ShoppingBag, category: 'Comercial' },
     { id: 'news', label: 'Noticias & Blog', icon: FileText, category: 'Comercial' },
+    { id: 'alerts', label: `Alertas Push FCM (${alerts.length})`, icon: Bell, category: 'Comercial' },
     { id: 'leads', label: `Alumnos & Leads (${leads.length})`, icon: GraduationCap, category: 'Comercial' },
     { id: 'faq', label: 'Preguntas Frecuentes', icon: HelpCircle, category: 'Ajustes' },
     { id: 'team', label: `Equipo & Marketing (${teamAdmins.length + 1})`, icon: Shield, category: 'Ajustes' },
@@ -4669,6 +4685,16 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   )}
                 </div>
               </div>
+            )}
+
+            {/* TAB: ALERTAS PUSH & NOTIFICACIONES FCM */}
+            {activeTab === 'alerts' && onPublishAlert && onDeleteAlert && (
+              <AdminPushAlertsTab
+                alerts={alerts}
+                onPublishAlert={onPublishAlert}
+                onDeleteAlert={onDeleteAlert}
+                onNotify={triggerSaveNotification}
+              />
             )}
         </main>
       </div>

@@ -444,7 +444,15 @@ interface ContentContextType {
   importContentJson: (jsonString: string) => boolean;
 }
 
-const ContentContext = createContext<ContentContextType | undefined>(undefined);
+const globalForContent = globalThis as typeof globalThis & {
+  __MC_CONTENT_CONTEXT__?: React.Context<ContentContextType | undefined>;
+};
+
+const ContentContext =
+  globalForContent.__MC_CONTENT_CONTEXT__ ??
+  (globalForContent.__MC_CONTENT_CONTEXT__ = createContext<ContentContextType | undefined>(
+    undefined
+  ));
 
 export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isSyncedCloud, setIsSyncedCloud] = useState(false);

@@ -7,6 +7,7 @@ interface NavbarProps {
   cartCount: number;
   onOpenCart: () => void;
   onOpenAdmin: () => void;
+  notificationBell?: React.ReactNode;
 }
 
 const NAV_LINKS = [
@@ -22,6 +23,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   cartCount,
   onOpenCart,
   onOpenAdmin,
+  notificationBell,
 }) => {
   const { theme, toggleTheme } = useTheme();
   const [soundOn, setSoundOn] = useState(isSoundEnabled());
@@ -163,6 +165,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             <Lock className="w-3.5 h-3.5 text-[#E6002B]" aria-hidden="true" />
             <span className="hidden sm:inline font-sans">Admin</span>
           </button>
+
+          {/* Push Notifications Bell */}
+          {notificationBell}
 
           {/* Audio FX Toggle */}
           <button
