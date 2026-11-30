@@ -334,7 +334,7 @@ export const PlayersRosterSection: React.FC<PlayersRosterSectionProps> = ({ play
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-2xl bg-white dark:bg-[#0E0E12] border border-slate-200 dark:border-neutral-700 rounded-2xl p-6 sm:p-8 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200"
+            className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-[#0E0E12] border border-slate-200 dark:border-neutral-700 rounded-2xl p-5 sm:p-8 shadow-2xl animate-in fade-in zoom-in-95 duration-200"
           >
             {/* Close Button */}
             <button

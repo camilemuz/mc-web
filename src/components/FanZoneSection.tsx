@@ -343,7 +343,7 @@ export const FanZoneSection: React.FC = () => {
                 <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-neutral-400 block mb-1">
                   Categoría de Membresía
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {[
                     { id: 'socio-pro', label: 'Socio Pro' },
                     { id: 'socio-escuela', label: 'Escuela MC' },

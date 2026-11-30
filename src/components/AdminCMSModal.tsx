@@ -2493,7 +2493,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <div>
                             <label className="text-[9px] font-mono text-neutral-500 block">Dorsal</label>
                             <input
@@ -2547,7 +2547,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         </div>
 
                         {/* Player Stats Grid */}
-                        <div className="grid grid-cols-4 gap-2 pt-1 border-t border-neutral-800/60 text-center">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-neutral-800/60 text-center">
                           <div>
                             <label className="text-[9px] font-mono text-neutral-500 block">Partidos</label>
                             <input
@@ -3331,7 +3331,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         key={prod.id}
                         className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3 hover:border-neutral-700 transition-colors"
                       >
-                        <div className="flex items-start gap-3">
+                        <div className="flex flex-col sm:flex-row items-start gap-3">
                           {/* Product Photo with Upload and Delete Actions */}
                           <div className="flex flex-col items-center gap-1.5 shrink-0">
                             <label
@@ -3405,7 +3405,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                               </button>
                             </div>
 
-                            <div className="grid grid-cols-3 gap-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                               <div>
                                 <label className="text-[9px] font-mono text-neutral-500 block">Categoría</label>
                                 <select

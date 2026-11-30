@@ -74,7 +74,7 @@ export const JerseyCustomizer3D: React.FC<JerseyCustomizer3DProps> = ({ product,
       <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         {/* 3D Canvas / Interactive Jersey Display Area */}
         <div className="lg:col-span-7 flex flex-col items-center">
-          <div className="w-full flex items-center justify-between mb-4">
+          <div className="w-full flex flex-wrap items-center justify-between gap-2 mb-4">
             <div className="flex items-center gap-2">
               <span className="text-xs uppercase tracking-wider font-semibold text-[#E6002B]">
                 Simulador 3D Interactivo

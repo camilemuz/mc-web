@@ -366,7 +366,7 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
               </div>
 
               {/* Price & Action */}
-              <div className="mt-5 pt-4 border-t border-slate-200 dark:border-neutral-800 flex items-center justify-between gap-2">
+              <div className="mt-5 pt-4 border-t border-slate-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-xl font-bold font-mono-numbers text-slate-900 dark:text-white">
                     Bs. {product.price}
@@ -422,7 +422,7 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative bg-white dark:bg-[#101014] border border-slate-200 dark:border-neutral-700 rounded-2xl p-6 sm:p-7 max-w-lg w-full shadow-2xl animate-in fade-in zoom-in-95 my-8"
+            className="relative bg-white dark:bg-[#101014] border border-slate-200 dark:border-neutral-700 rounded-2xl p-5 sm:p-7 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-2xl animate-in fade-in zoom-in-95 my-4"
           >
             {/* Close Button */}
             <button
@@ -643,7 +643,7 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
           }}
           className="fixed inset-0 z-[100] overflow-hidden bg-slate-900/50 dark:bg-black/70 backdrop-blur-sm"
         >
-          <div className="absolute inset-y-0 right-0 max-w-full flex pl-10">
+          <div className="absolute inset-y-0 right-0 max-w-full flex pl-0 sm:pl-10">
             <div
               onClick={(e) => e.stopPropagation()}
               className="w-screen max-w-md bg-white dark:bg-[#0D0D10] border-l border-slate-200 dark:border-neutral-800 shadow-2xl flex flex-col justify-between"
@@ -903,7 +903,7 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
                   <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-neutral-400 block mb-2">
                     Método de Pago Seguro
                   </label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {[
                       { id: 'qr', label: 'Pago QR Simple (Bancos Bolivia)', icon: Lock },
                       { id: 'card', label: 'Tarjeta Débito/Crédito', icon: CreditCard },
