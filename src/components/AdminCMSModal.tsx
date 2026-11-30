@@ -247,15 +247,6 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   const [newEventPlayer, setNewEventPlayer] = useState('Mateo Valenzuela (9)');
   const [newEventDetail, setNewEventDetail] = useState('Remate potente al primer palo');
 
-  // New Product Form State
-  const [isAddingProduct, setIsAddingProduct] = useState(false);
-  const [newProductName, setNewProductName] = useState('');
-  const [newProductCategory, setNewProductCategory] = useState<Product['category']>('camisetas');
-  const [newProductPrice, setNewProductPrice] = useState(250);
-  const [newProductStock, setNewProductStock] = useState(50);
-  const [newProductDesc, setNewProductDesc] = useState('');
-  const [newProductImage, setNewProductImage] = useState('');
-
   // New News Form State
   const [isAddingNews, setIsAddingNews] = useState(false);
   const [newNewsTitle, setNewNewsTitle] = useState('');
@@ -300,6 +291,19 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   const [newPlayerBio, setNewPlayerBio] = useState('');
   const [newPlayerImage, setNewPlayerImage] = useState('');
   const [playerCategoryFilter, setPlayerCategoryFilter] = useState<string>('todos');
+
+  // Product Form State & Filter
+  const [isAddingProduct, setIsAddingProduct] = useState(false);
+  const [newProductName, setNewProductName] = useState('');
+  const [newProductCategory, setNewProductCategory] = useState<Product['category']>('camisetas');
+  const [newProductPrice, setNewProductPrice] = useState<number>(200);
+  const [newProductStock, setNewProductStock] = useState<number>(50);
+  const [newProductDescription, setNewProductDescription] = useState('');
+  const [newProductImage, setNewProductImage] = useState('');
+  const [newProductCustomizable, setNewProductCustomizable] = useState(true);
+  const [newProductBadge, setNewProductBadge] = useState('Oficial MC');
+  const [newProductSizes, setNewProductSizes] = useState('S, M, L, XL');
+  const [storeCategoryFilter, setStoreCategoryFilter] = useState<string>('todos');
 
   // Hero Players Handlers
   const handleHeroImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, playerId?: string) => {
@@ -386,6 +390,94 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     } finally {
       e.target.value = '';
     }
+  };
+
+  const handleRemovePlayerPhoto = (playerId: string) => {
+    playUiClick();
+    const targetPlayer = players.find((p) => p.id === playerId);
+    const updated = players.map((p) =>
+      p.id === playerId ? { ...p, image: undefined } : p
+    );
+    onUpdatePlayers(updated);
+    triggerSaveNotification(`Foto de ${targetPlayer?.name || 'jugador'} eliminada`);
+  };
+
+  // Product Image Upload Handler
+  const handleProductImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, productId?: string) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressImageFile(file, 640, 0.8);
+      if (productId) {
+        const targetProd = products.find((p) => p.id === productId);
+        const updated = products.map((p) =>
+          p.id === productId ? { ...p, image: dataUrl } : p
+        );
+        onUpdateProducts(updated);
+        triggerSaveNotification(`¡Foto de "${targetProd?.name || 'producto'}" guardada en la nube!`);
+      } else {
+        setNewProductImage(dataUrl);
+        triggerSaveNotification('Foto de producto cargada y lista para publicar');
+      }
+    } catch {
+      triggerSaveNotification('Error al procesar la foto del producto');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveProductPhoto = (productId: string) => {
+    playUiClick();
+    const targetProd = products.find((p) => p.id === productId);
+    const updated = products.map((p) =>
+      p.id === productId ? { ...p, image: undefined } : p
+    );
+    onUpdateProducts(updated);
+    triggerSaveNotification(`Foto de "${targetProd?.name || 'producto'}" eliminada`);
+  };
+
+  const handleAddProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newProductName.trim()) return;
+    playUiClick();
+    const sizesArr = newProductSizes
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const newProd: Product = {
+      id: `prod-${Date.now()}`,
+      name: newProductName.trim(),
+      category: newProductCategory,
+      price: Math.max(0, newProductPrice),
+      stock: Math.max(0, newProductStock),
+      description: newProductDescription.trim() || 'Indumentaria oficial de la Escuela de Fútbol Martín Careaga.',
+      sizes: sizesArr.length > 0 ? sizesArr : ['M', 'L'],
+      features: ['Producto oficial del Club MC', 'Material de alta calidad deportiva'],
+      customizable: newProductCustomizable,
+      badge: newProductBadge.trim() || (newProductCategory === 'camisetas' ? 'Personalizable 3D' : 'Oficial MC'),
+      rating: 5.0,
+      image: newProductImage || undefined,
+    };
+    onUpdateProducts([...products, newProd]);
+    setNewProductName('');
+    setNewProductPrice(200);
+    setNewProductStock(50);
+    setNewProductDescription('');
+    setNewProductImage('');
+    setNewProductCustomizable(newProductCategory === 'camisetas');
+    setIsAddingProduct(false);
+    triggerSaveNotification('¡Producto añadido a la Tienda!');
+  };
+
+  const handleDeleteProduct = (id: string) => {
+    playUiClick();
+    if (products.length <= 1) {
+      triggerSaveNotification('Debe haber al menos 1 producto en la tienda');
+      return;
+    }
+    const updated = products.filter((p) => p.id !== id);
+    onUpdateProducts(updated);
+    triggerSaveNotification('Producto eliminado de la tienda');
   };
 
   if (!isOpen) return null;
@@ -2316,29 +2408,57 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                         className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3 hover:border-neutral-700 transition-colors"
                       >
                         <div className="flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-2.5 flex-1">
-                            {/* Miniature player photo or number (tap to upload on mobile/desktop) */}
-                            <label
-                              className="relative w-14 h-16 rounded-xl bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] border border-neutral-700 hover:border-[#E6002B] flex items-center justify-center overflow-hidden shrink-0 cursor-pointer transition-colors"
-                              title="Toca para subir o cambiar la foto"
-                            >
-                              {player.image ? (
-                                <img src={player.image} alt={player.name} className="w-full h-full object-contain filter drop-shadow-sm" />
-                              ) : (
-                                <span className="text-sm font-black font-mono text-[#E6002B]">#{player.number === 0 ? 'DT' : player.number}</span>
-                              )}
-                              <span className="absolute bottom-0 inset-x-0 bg-black/75 py-0.5 text-[8px] text-white font-mono text-center flex items-center justify-center gap-0.5">
-                                <Camera className="w-2.5 h-2.5 text-[#E6002B]" />
-                                <span>FOTO</span>
-                              </span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                onChange={(e) => handlePlayerImageUpload(e, player.id)}
-                                className="hidden"
-                              />
-                            </label>
-                            <div className="flex-1">
+                          <div className="flex items-start gap-3 flex-1 min-w-0">
+                            {/* Player Photo with Upload and Delete Actions */}
+                            <div className="flex flex-col items-center gap-1.5 shrink-0">
+                              <label
+                                className="relative w-16 h-20 rounded-xl bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] border border-neutral-700 hover:border-[#E6002B] flex items-center justify-center overflow-hidden cursor-pointer transition-colors group shadow-inner"
+                                title="Toca para subir o cambiar foto"
+                              >
+                                {player.image ? (
+                                  <img src={player.image} alt={player.name} className="w-full h-full object-contain filter drop-shadow-sm" />
+                                ) : (
+                                  <span className="text-base font-black font-mono text-[#E6002B]">
+                                    #{player.number === 0 ? 'DT' : player.number}
+                                  </span>
+                                )}
+                                <span className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-[9px] text-white font-mono gap-0.5">
+                                  <Camera className="w-4 h-4 text-[#E6002B]" />
+                                  <span>CAMBIAR</span>
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={(e) => handlePlayerImageUpload(e, player.id)}
+                                  className="hidden"
+                                />
+                              </label>
+
+                              <div className="flex items-center gap-1">
+                                <label className="px-2 py-0.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white rounded text-[10px] font-mono cursor-pointer flex items-center gap-1">
+                                  <Camera className="w-2.5 h-2.5 text-[#E6002B]" />
+                                  <span>{player.image ? 'Foto' : '+ Foto'}</span>
+                                  <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={(e) => handlePlayerImageUpload(e, player.id)}
+                                    className="hidden"
+                                  />
+                                </label>
+                                {player.image && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemovePlayerPhoto(player.id)}
+                                    className="p-1 bg-red-950/50 hover:bg-red-900/80 text-red-400 hover:text-white rounded text-[10px] cursor-pointer"
+                                    title="Quitar foto y usar dorsal por defecto"
+                                  >
+                                    <Trash2 className="w-2.5 h-2.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex-1 min-w-0">
                               <input
                                 type="text"
                                 value={player.name}
@@ -2979,101 +3099,437 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
               </div>
             )}
 
-            {/* TAB 8: TIENDA 3D & STOCK */}
+            {/* TAB: TIENDA 3D & STOCK */}
             {activeTab === 'store' && (
-              <div className="space-y-6 max-w-4xl">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-neutral-800">
+              <div className="space-y-6 max-w-5xl">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-neutral-800 gap-4">
                   <div>
-                    <h4 className="text-lg font-bold font-display text-white">
-                      Catálogo de la Tienda Oficial en Bolivianos (Bs.)
+                    <h4 className="text-xl font-bold font-display text-white flex items-center gap-2">
+                      <ShoppingBag className="w-5 h-5 text-[#E6002B]" />
+                      <span>Catálogo de Tienda Oficial & Indumentaria ({products.length})</span>
                     </h4>
-                    <p className="text-xs text-neutral-400">
-                      Actualiza precios, inventario y productos personalizables en 3D.
+                    <p className="text-xs text-neutral-400 mt-0.5">
+                      Sube fotos reales de poleras, chalinas, deportivos y accesorios. Solo las poleras son editables en nombre y número; todo lo demás se vende por foto.
                     </p>
                   </div>
-                  <button
-                    onClick={() => scrollToSection('tienda')}
-                    className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
-                  >
-                    <span>Ver en la página</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => scrollToSection('tienda')}
+                      className="px-3 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 text-xs font-mono text-neutral-300 hover:text-white flex items-center gap-1.5 border border-neutral-800"
+                    >
+                      <span>Ver en la página</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => setIsAddingProduct(!isAddingProduct)}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#E6002B] hover:bg-[#FF1A40] text-xs font-mono font-bold text-white flex items-center gap-1.5 shadow-md transition-all cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>{isAddingProduct ? 'Cancelar' : 'Añadir Producto'}</span>
+                    </button>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {products.map((prod) => (
-                    <div
-                      key={prod.id}
-                      className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex-1">
-                          <input
-                            type="text"
-                            value={prod.name}
-                            onChange={(e) => {
-                              const updated = products.map((p) =>
-                                p.id === prod.id ? { ...p, name: e.target.value } : p
-                              );
-                              onUpdateProducts(updated);
-                            }}
-                            className="w-full bg-neutral-950 border border-neutral-700 rounded px-2.5 py-1 text-xs font-bold text-white mb-1"
-                          />
-                          <span className="text-[10px] font-mono text-[#E6002B] uppercase font-bold">
-                            {prod.category}
-                          </span>
-                        </div>
+                {/* Form to add new product */}
+                {isAddingProduct && (
+                  <form onSubmit={handleAddProduct} className="p-5 bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
+                    <h5 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Plus className="w-4 h-4 text-[#E6002B]" />
+                      <span>Nuevo Producto para la Tienda</span>
+                    </h5>
 
-                        <div className="flex items-center gap-2">
-                          <div>
-                            <label className="text-[9px] text-neutral-500 font-mono block">Precio (Bs.)</label>
-                            <input
-                              type="number"
-                              value={prod.price}
-                              onChange={(e) => {
-                                const updated = products.map((p) =>
-                                  p.id === prod.id ? { ...p, price: Number(e.target.value) } : p
-                                );
-                                onUpdateProducts(updated);
-                              }}
-                              className="w-20 bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs font-bold text-white text-right"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="text-[9px] text-neutral-500 font-mono block">Stock</label>
-                            <input
-                              type="number"
-                              value={prod.stock}
-                              onChange={(e) => {
-                                const updated = products.map((p) =>
-                                  p.id === prod.id ? { ...p, stock: Number(e.target.value) } : p
-                                );
-                                onUpdateProducts(updated);
-                              }}
-                              className="w-16 bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs text-white text-right"
-                            />
-                          </div>
-                        </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div className="sm:col-span-2">
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Nombre del Producto</label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ej: Chalina Oficial MC / Deportivo Completo / Polera Titular"
+                          value={newProductName}
+                          onChange={(e) => setNewProductName(e.target.value)}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-bold"
+                        />
                       </div>
 
-                      <textarea
-                        rows={2}
-                        value={prod.description}
-                        onChange={(e) => {
-                          const updated = products.map((p) =>
-                            p.id === prod.id ? { ...p, description: e.target.value } : p
-                          );
-                          onUpdateProducts(updated);
-                        }}
-                        className="w-full bg-neutral-950 border border-neutral-800 rounded p-2 text-xs text-neutral-300 resize-none"
-                      />
+                      <div>
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Categoría</label>
+                        <select
+                          value={newProductCategory}
+                          onChange={(e) => {
+                            const cat = e.target.value as Product['category'];
+                            setNewProductCategory(cat);
+                            // Only jerseys/poleras are customizable by default
+                            setNewProductCustomizable(cat === 'camisetas');
+                          }}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                        >
+                          <option value="camisetas">Poleras / Camisetas Pro</option>
+                          <option value="entrenamiento">Deportivos / Entrenamiento</option>
+                          <option value="accesorios">Chalinas & Accesorios</option>
+                          <option value="escuela">Escuela Martín Careaga</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Precio (Bs. BOB)</label>
+                        <input
+                          type="number"
+                          required
+                          min={0}
+                          value={newProductPrice}
+                          onChange={(e) => setNewProductPrice(Number(e.target.value))}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono font-bold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Stock (Unidades)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={newProductStock}
+                          onChange={(e) => setNewProductStock(Number(e.target.value))}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Badge / Distintivo</label>
+                        <input
+                          type="text"
+                          placeholder="Ej: Oficial MC / Edición Hinchada"
+                          value={newProductBadge}
+                          onChange={(e) => setNewProductBadge(e.target.value)}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Talles Disponibles (separados por coma)</label>
+                        <input
+                          type="text"
+                          placeholder="Ej: S, M, L, XL, XXL (o Talle Único para chalinas/accesorios)"
+                          value={newProductSizes}
+                          onChange={(e) => setNewProductSizes(e.target.value)}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                        />
+                      </div>
+
+                      <div className="flex items-center pt-5">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={newProductCustomizable}
+                            onChange={(e) => setNewProductCustomizable(e.target.checked)}
+                            className="w-4 h-4 rounded text-[#E6002B] focus:ring-0 cursor-pointer"
+                          />
+                          <span className="text-xs text-neutral-300 font-semibold">
+                            {newProductCustomizable
+                              ? 'Personalizable 3D (Nombre y Número en espalda)'
+                              : 'Venta por foto (Sin dorsal personalizable)'}
+                          </span>
+                        </label>
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Descripción del Producto</label>
+                        <textarea
+                          rows={2}
+                          placeholder="Detalles de tela, confección, uso o colores oficiales..."
+                          value={newProductDescription}
+                          onChange={(e) => setNewProductDescription(e.target.value)}
+                          className="w-full bg-neutral-950 border border-neutral-700 rounded-lg p-3 text-xs text-white resize-none"
+                        />
+                      </div>
+
+                      {/* Photo Upload Section */}
+                      <div className="sm:col-span-3">
+                        <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1.5">
+                          Foto del Producto (Poleras, Chalinas, Deportivos, etc.)
+                        </label>
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                          <label className="px-4 py-2.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white rounded-lg text-xs font-bold flex items-center justify-center gap-2 cursor-pointer shrink-0 transition-colors shadow-md">
+                            <Camera className="w-4 h-4" />
+                            <span>{newProductImage ? 'Cambiar Foto' : 'Subir Foto del Producto'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => handleProductImageUpload(e)}
+                              className="hidden"
+                            />
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="O pega una URL de imagen (opcional)"
+                            value={newProductImage}
+                            onChange={(e) => setNewProductImage(e.target.value)}
+                            className="flex-1 w-full bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-2 text-xs text-white font-mono"
+                          />
+                        </div>
+
+                        {newProductImage && (
+                          <div className="mt-2.5 flex items-center justify-between gap-3 p-2.5 bg-neutral-950 rounded-xl border border-neutral-800">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-16 h-16 rounded-lg bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] flex items-center justify-center p-1 overflow-hidden shrink-0 border border-neutral-800">
+                                <img src={newProductImage} alt="Preview" className="w-full h-full object-contain filter drop-shadow-md" />
+                              </div>
+                              <span className="text-xs text-emerald-400 font-semibold truncate">Foto lista para publicar en la tienda</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setNewProductImage('')}
+                              className="px-2.5 py-1 text-[11px] rounded-lg bg-neutral-900 hover:bg-red-950/60 border border-neutral-700 text-neutral-300 hover:text-red-300 cursor-pointer shrink-0"
+                            >
+                              Quitar
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
+
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold rounded-xl transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Agregar Producto a la Tienda</span>
+                    </button>
+                  </form>
+                )}
+
+                {/* Filter Selector */}
+                <div className="flex flex-wrap items-center gap-2 pb-2">
+                  {[
+                    { id: 'todos', label: 'Todos' },
+                    { id: 'camisetas', label: 'Poleras / Camisetas' },
+                    { id: 'entrenamiento', label: 'Deportivos / Buzos' },
+                    { id: 'accesorios', label: 'Chalinas & Accesorios' },
+                    { id: 'escuela', label: 'Escuela Martín Careaga' }
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => setStoreCategoryFilter(f.id)}
+                      className={`px-3 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer ${
+                        storeCategoryFilter === f.id
+                          ? 'bg-[#E6002B] text-white font-bold'
+                          : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
                   ))}
                 </div>
 
+                {/* Catalog Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {products
+                    .filter((p) =>
+                      storeCategoryFilter === 'todos' ? true : p.category === storeCategoryFilter
+                    )
+                    .map((prod) => (
+                      <div
+                        key={prod.id}
+                        className="p-4 bg-neutral-900/60 rounded-xl border border-neutral-800 space-y-3 hover:border-neutral-700 transition-colors"
+                      >
+                        <div className="flex items-start gap-3">
+                          {/* Product Photo with Upload and Delete Actions */}
+                          <div className="flex flex-col items-center gap-1.5 shrink-0">
+                            <label
+                              className="relative w-20 h-24 rounded-xl bg-[radial-gradient(#333_1px,transparent_1px)] [background-size:6px_6px] border border-neutral-700 hover:border-[#E6002B] flex items-center justify-center p-1 overflow-hidden cursor-pointer transition-colors group shadow-inner"
+                              title="Toca para subir o cambiar foto"
+                            >
+                              {prod.image ? (
+                                <img src={prod.image} alt={prod.name} className="w-full h-full object-contain filter drop-shadow-sm" />
+                              ) : (
+                                <div className="text-center p-1">
+                                  <ShoppingBag className="w-6 h-6 text-[#E6002B] mx-auto mb-1" />
+                                  <span className="text-[8px] font-mono uppercase text-neutral-500 block leading-tight">Sin Foto</span>
+                                </div>
+                              )}
+                              <span className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-[9px] text-white font-mono gap-0.5">
+                                <Camera className="w-4 h-4 text-[#E6002B]" />
+                                <span>CAMBIAR</span>
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={(e) => handleProductImageUpload(e, prod.id)}
+                                className="hidden"
+                              />
+                            </label>
+
+                            <div className="flex items-center gap-1">
+                              <label className="px-2 py-0.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white rounded text-[10px] font-mono cursor-pointer flex items-center gap-1">
+                                <Camera className="w-2.5 h-2.5 text-[#E6002B]" />
+                                <span>{prod.image ? 'Foto' : '+ Foto'}</span>
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  onChange={(e) => handleProductImageUpload(e, prod.id)}
+                                  className="hidden"
+                                />
+                              </label>
+                              {prod.image && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveProductPhoto(prod.id)}
+                                  className="p-1 bg-red-950/50 hover:bg-red-900/80 text-red-400 hover:text-white rounded text-[10px] cursor-pointer"
+                                  title="Quitar foto"
+                                >
+                                  <Trash2 className="w-2.5 h-2.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex-1 min-w-0 space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <input
+                                type="text"
+                                value={prod.name}
+                                onChange={(e) => {
+                                  const updated = products.map((p) =>
+                                    p.id === prod.id ? { ...p, name: e.target.value } : p
+                                  );
+                                  onUpdateProducts(updated);
+                                }}
+                                className="w-full bg-neutral-950 border border-neutral-700 rounded px-2.5 py-1 text-xs font-bold text-white"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteProduct(prod.id)}
+                                className="w-7 h-7 rounded bg-red-950/40 hover:bg-red-900/60 border border-red-900/60 text-red-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                                title="Eliminar producto"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2">
+                              <div>
+                                <label className="text-[9px] font-mono text-neutral-500 block">Categoría</label>
+                                <select
+                                  value={prod.category}
+                                  onChange={(e) => {
+                                    const updated = products.map((p) =>
+                                      p.id === prod.id ? { ...p, category: e.target.value as any } : p
+                                    );
+                                    onUpdateProducts(updated);
+                                  }}
+                                  className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-1 text-xs text-white"
+                                >
+                                  <option value="camisetas">Poleras</option>
+                                  <option value="entrenamiento">Deportivos</option>
+                                  <option value="accesorios">Chalinas / Acc.</option>
+                                  <option value="escuela">Escuela</option>
+                                </select>
+                              </div>
+
+                              <div>
+                                <label className="text-[9px] font-mono text-neutral-500 block">Precio (Bs.)</label>
+                                <input
+                                  type="number"
+                                  value={prod.price}
+                                  onChange={(e) => {
+                                    const updated = products.map((p) =>
+                                      p.id === prod.id ? { ...p, price: Number(e.target.value) } : p
+                                    );
+                                    onUpdateProducts(updated);
+                                  }}
+                                  className="w-full bg-neutral-950 border border-neutral-700 rounded px-2 py-1 text-xs font-bold text-white font-mono text-right"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="text-[9px] font-mono text-neutral-500 block">Stock</label>
+                                <input
+                                  type="number"
+                                  value={prod.stock}
+                                  onChange={(e) => {
+                                    const updated = products.map((p) =>
+                                      p.id === prod.id ? { ...p, stock: Number(e.target.value) } : p
+                                    );
+                                    onUpdateProducts(updated);
+                                  }}
+                                  className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-1 text-xs text-white font-mono text-right"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="text-[9px] font-mono text-neutral-500 block">Badge / Distintivo</label>
+                                <input
+                                  type="text"
+                                  value={prod.badge || ''}
+                                  placeholder="Ej: Oficial MC"
+                                  onChange={(e) => {
+                                    const updated = products.map((p) =>
+                                      p.id === prod.id ? { ...p, badge: e.target.value } : p
+                                    );
+                                    onUpdateProducts(updated);
+                                  }}
+                                  className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-0.5 text-[11px] text-neutral-300"
+                                />
+                              </div>
+
+                              <div>
+                                <label className="text-[9px] font-mono text-neutral-500 block">Talles</label>
+                                <input
+                                  type="text"
+                                  value={Array.isArray(prod.sizes) ? prod.sizes.join(', ') : ''}
+                                  placeholder="S, M, L, XL"
+                                  onChange={(e) => {
+                                    const sizesArr = e.target.value.split(',').map((s) => s.trim()).filter(Boolean);
+                                    const updated = products.map((p) =>
+                                      p.id === prod.id ? { ...p, sizes: sizesArr } : p
+                                    );
+                                    onUpdateProducts(updated);
+                                  }}
+                                  className="w-full bg-neutral-950 border border-neutral-800 rounded px-2 py-0.5 text-[11px] text-neutral-300 font-mono"
+                                />
+                              </div>
+                            </div>
+
+                            {/* Customizable toggle */}
+                            <label className="flex items-center gap-2 cursor-pointer pt-1">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(prod.customizable)}
+                                onChange={(e) => {
+                                  const updated = products.map((p) =>
+                                    p.id === prod.id ? { ...p, customizable: e.target.checked } : p
+                                  );
+                                  onUpdateProducts(updated);
+                                }}
+                                className="w-3.5 h-3.5 rounded text-[#E6002B] focus:ring-0 cursor-pointer"
+                              />
+                              <span className="text-[11px] text-neutral-300">
+                                {prod.customizable
+                                  ? 'Personalizable en 3D (Nombre y Número en espalda)'
+                                  : 'Venta estándar por foto (Sin dorsal personalizable)'}
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+
+                        <textarea
+                          rows={2}
+                          value={prod.description}
+                          onChange={(e) => {
+                            const updated = products.map((p) =>
+                              p.id === prod.id ? { ...p, description: e.target.value } : p
+                            );
+                            onUpdateProducts(updated);
+                          }}
+                          className="w-full bg-neutral-950 border border-neutral-800 rounded p-2 text-xs text-neutral-300 resize-none"
+                        />
+                      </div>
+                    ))}
+                </div>
+
                 <button
-                  onClick={() => triggerSaveNotification('¡Catálogo de productos actualizado!')}
+                  onClick={() => triggerSaveNotification('¡Catálogo de productos e inventario actualizado!')}
                   className="px-6 py-2.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold rounded-xl transition-all shadow-lg flex items-center gap-2 cursor-pointer"
                 >
                   <Save className="w-4 h-4" />

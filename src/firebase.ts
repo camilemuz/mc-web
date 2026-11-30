@@ -110,37 +110,68 @@ export function stripUndefined<T>(value: T): T {
 }
 
 /**
- * Resizes and compresses an uploaded image to WebP (preserving transparency)
- * so CMS uploads stay crisp and well under Firestore's 1MB document limit.
+ * Resizes and compresses an uploaded image (from camera, file or gallery)
+ * to WebP (preserving transparency or crisp colors) so CMS uploads stay
+ * high quality and safely under Firestore's document limit (under ~380KB base64).
  */
-export function compressImageFile(file: File, maxDim = 720, quality = 0.82): Promise<string> {
-  return new Promise((resolve, reject) => {
+export async function compressImageFile(
+  file: File,
+  maxDim = 640,
+  quality = 0.8
+): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
-      const img = new Image();
-      img.onerror = () => resolve(dataUrl);
-      img.onload = () => {
-        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(dataUrl);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, w, h);
-        const compressed = canvas.toDataURL('image/webp', quality);
-        resolve(compressed.length < dataUrl.length ? compressed : dataUrl);
-      };
-      img.src = dataUrl;
-    };
+    reader.onload = () => resolve(reader.result as string);
     reader.readAsDataURL(file);
   });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const i = new Image();
+    i.onerror = () => reject(new Error('Formato de imagen inválido o no soportado'));
+    i.onload = () => resolve(i);
+    i.src = dataUrl;
+  });
+
+  const stages = [
+    { dim: maxDim, q: quality },
+    { dim: Math.min(maxDim, 520), q: 0.74 },
+    { dim: 420, q: 0.68 },
+    { dim: 340, q: 0.6 }
+  ];
+
+  let bestResult = dataUrl;
+
+  for (const stage of stages) {
+    const scale = Math.min(1, stage.dim / Math.max(img.width || 1, img.height || 1));
+    const w = Math.max(1, Math.round(img.width * scale));
+    const h = Math.max(1, Math.round(img.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) break;
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, w, h);
+
+    let compressed = canvas.toDataURL('image/webp', stage.q);
+    if (!compressed.startsWith('data:image/webp') || compressed.length > 400000) {
+      const jpeg = canvas.toDataURL('image/jpeg', stage.q);
+      if (jpeg.length < compressed.length) {
+        compressed = jpeg;
+      }
+    }
+
+    bestResult = compressed;
+    if (compressed.length <= 380000) {
+      break;
+    }
+  }
+
+  return bestResult;
 }
 
 // Validate connection to Firestore on application boot

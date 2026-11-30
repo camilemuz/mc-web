@@ -96,7 +96,9 @@ function sanitizeProductPayload(p: Product) {
   }
   if (p.badge) docData.badge = String(p.badge).slice(0, 64);
   if (typeof p.customizable === 'boolean') docData.customizable = p.customizable;
-  if (p.image && p.image.length <= 500000) docData.image = p.image;
+  if (p.image && typeof p.image === 'string' && p.image.trim().length > 0 && p.image.length <= 600000) {
+    docData.image = p.image;
+  }
   return { id, docData };
 }
 
@@ -127,7 +129,7 @@ function sanitizePlayerPayload(pl: Player) {
     updatedAt: serverTimestamp(),
   };
   if (pl.nickname) docData.nickname = String(pl.nickname).slice(0, 80);
-  if (pl.image && pl.image.trim().length > 0 && pl.image.length <= 500000) {
+  if (pl.image && typeof pl.image === 'string' && pl.image.trim().length > 0 && pl.image.length <= 600000) {
     docData.image = pl.image;
   }
   return { id, docData };

@@ -20,7 +20,8 @@ export const PLAYERS_DATA: Player[] = [
     stamina: 90,
     preferredFoot: 'Derecho',
     bio: 'Fundador de la Escuela Formativa de Fútbol MC y Director Técnico del Primer Plantel. Exjugador profesional con licencia PRO Conmebol. Formador de más de 30 futbolistas en ligas profesionales.',
-    marketValue: 'Director Técnico'
+    marketValue: 'Director Técnico',
+    image: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80'
   },
   // PRIMER PLANTEL
   {
@@ -41,7 +42,8 @@ export const PLAYERS_DATA: Player[] = [
     stamina: 92,
     preferredFoot: 'Derecho',
     bio: 'Goleador letal surgido del semillero de la Escuela Martín Careaga. Potencia física, desmarque en diagonal y definición quirúrgica dentro del área.',
-    marketValue: '€ 1.8M'
+    marketValue: '€ 1.8M',
+    image: 'https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=600&q=80'
   },
   {
     id: 'p-2',
@@ -61,7 +63,8 @@ export const PLAYERS_DATA: Player[] = [
     stamina: 89,
     preferredFoot: 'Izquierdo',
     bio: 'Capitán y cerebro organizador del equipo. Visión panorámica 360°, control orientado y especialista absoluto en tiros libres.',
-    marketValue: '€ 2.2M'
+    marketValue: '€ 2.2M',
+    image: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=600&q=80'
   },
   {
     id: 'p-3',
@@ -81,7 +84,8 @@ export const PLAYERS_DATA: Player[] = [
     stamina: 94,
     preferredFoot: 'Derecho',
     bio: 'Líder de la zaga central. Anticipación impecable en el juego aéreo y salida limpia con el balón desde el fondo.',
-    marketValue: '€ 1.5M'
+    marketValue: '€ 1.5M',
+    image: 'https://images.unsplash.com/photo-1517466787929-bc90951d0974?auto=format&fit=crop&w=600&q=80'
   },
   {
     id: 'p-4',
@@ -101,7 +105,8 @@ export const PLAYERS_DATA: Player[] = [
     stamina: 90,
     preferredFoot: 'Derecho',
     bio: 'Valla menos vencida del torneo. Reflejos bajo los tres postes y notable capacidad para iniciar contragolpes con saques largos teledirigidos.',
-    marketValue: '€ 1.4M'
+    marketValue: '€ 1.4M',
+    image: 'https://images.unsplash.com/photo-1543351611-58f69d7c1781?auto=format&fit=crop&w=600&q=80'
   },
   {
     id: 'p-5',
@@ -293,21 +298,22 @@ export const UPCOMING_MATCHES: Match[] = [
 export const PRODUCTS_DATA: Product[] = [
   {
     id: 'prod-1',
-    name: 'Camiseta Oficial Titular MC 2026/27',
+    name: 'Polera Oficial Titular MC 2026/27',
     category: 'camisetas',
     price: 250,
     originalPrice: 290,
     description: 'La piel oficial del club. Diseño a franjas verticales Rojo Pasión y Negro Carbono con microrrelieve tecnológico en tejido AeroDry Pro transpirable.',
-    features: ['Tejido 100% poliéster reciclado AeroDry', 'Escudo bordado en alta definición 3D', 'Personalizable con tu nombre y dorsal oficial', 'Corte atlético ergonómico'],
+    features: ['Tejido 100% poliéster reciclado AeroDry', 'Escudo bordado en alta definición 3D', 'Personalizable con tu nombre y dorsal oficial en 3D', 'Corte atlético ergonómico'],
     sizes: ['S', 'M', 'L', 'XL', 'XXL', 'Niño 12', 'Niño 14'],
     customizable: true,
     badge: 'Más Vendida',
     rating: 4.9,
-    stock: 85
+    stock: 85,
+    image: '/assets/aistudio/image_0f3922a5.png'
   },
   {
     id: 'prod-2',
-    name: 'Camiseta Suplente Cyber Platinum MC',
+    name: 'Polera Suplente Cyber Platinum MC',
     category: 'camisetas',
     price: 240,
     originalPrice: 280,
@@ -317,7 +323,8 @@ export const PRODUCTS_DATA: Product[] = [
     customizable: true,
     badge: 'Edición Pro',
     rating: 4.8,
-    stock: 60
+    stock: 60,
+    image: '/assets/aistudio/image_2fa84ad7.png'
   },
   {
     id: 'prod-3',
@@ -331,35 +338,38 @@ export const PRODUCTS_DATA: Product[] = [
     customizable: true,
     badge: 'Obligatorio Escuela',
     rating: 5.0,
-    stock: 120
+    stock: 120,
+    image: '/assets/aistudio/image_89dcfc80.png'
   },
   {
     id: 'prod-4',
-    name: 'Campera de Concentración Cyber Storm MC',
+    name: 'Deportivo Completo MC Entrenamiento Pro (Campera y Pantalón)',
     category: 'entrenamiento',
-    price: 320,
-    originalPrice: 380,
-    description: 'Campera técnica impermeable y cortavientos con capucha anatómica, bolsillos termosellados con cremallera y líneas reflectantes rojas.',
-    features: ['Membrana StormShield repelente al agua', 'Forro interior micropolar térmico ultraligero', 'Cremalleras selladas YKK', 'Ajuste elástico en puños y cintura'],
+    price: 350,
+    originalPrice: 420,
+    description: 'Conjunto deportivo oficial de alta competencia. Campera con cremallera termosellada, capucha anatómica y pantalón con micropolar térmico ultraligero.',
+    features: ['Membrana repelente al viento y llovizna', 'Interior micropolar térmico ultraligero', 'Cintura y puños elásticos reforzados', 'Escudo bordado MC en relieve'],
     sizes: ['S', 'M', 'L', 'XL', 'XXL'],
     customizable: false,
-    badge: 'Invierno Pro',
+    badge: 'Deportivo Oficial',
     rating: 4.9,
-    stock: 45
+    stock: 55,
+    image: '/assets/aistudio/image_7288a78c.png'
   },
   {
     id: 'prod-5',
-    name: 'Pantalón Largo de Entrenamiento Pro Fit',
-    category: 'entrenamiento',
-    price: 180,
-    originalPrice: 210,
-    description: 'Pantalón cónico ajustado al tobillo con cremallera lateral para fácil cambio sin quitar los botines. Tejido de alta elasticidad multidireccional.',
-    features: ['Flexibilidad 4-way stretch', 'Cremalleras invisibles en tobillos', 'Cintura elástica con cordón de ajuste', 'Bolsillos con cierre seguro'],
-    sizes: ['S', 'M', 'L', 'XL'],
+    name: 'Chalina Oficial MC Pasión y Gloria',
+    category: 'accesorios',
+    price: 90,
+    originalPrice: 120,
+    description: 'Chalina clásica de lana acrílica tejida en jacquard doble faz con los colores rojo carmesí y negro carbono del Club MC, escudo bordado en alta definición y flecos tradicionales.',
+    features: ['Tejido jacquard de doble vista', 'Flecos artesanales en extremos', 'Escudo oficial MC bordado', 'Tacto suave y abrigador para el estadio'],
+    sizes: ['Talle Único'],
     customizable: false,
-    badge: 'Bestseller',
-    rating: 4.7,
-    stock: 70
+    badge: 'Edición Hinchada',
+    rating: 4.9,
+    stock: 150,
+    image: '/assets/aistudio/image_0a6d1e96.png'
   },
   {
     id: 'prod-6',

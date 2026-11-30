@@ -57,6 +57,18 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
   const [activeCategory, setActiveCategory] = useState<'all' | 'camisetas' | 'escuela' | 'entrenamiento' | 'accesorios'>('all');
   const [selectedProductForQuickAdd, setSelectedProductForQuickAdd] = useState<Product | null>(null);
   const [quickSize, setQuickSize] = useState<string>('M');
+  const [quickCustomName, setQuickCustomName] = useState<string>('CAREAGA');
+  const [quickCustomNumber, setQuickCustomNumber] = useState<number>(10);
+  const [quickQty, setQuickQty] = useState<number>(1);
+
+  const handleOpenProductModal = (product: Product) => {
+    playUiClick();
+    setSelectedProductForQuickAdd(product);
+    setQuickSize(product.sizes[0] || 'M');
+    setQuickQty(1);
+    setQuickCustomName(product.customizable ? 'CAREAGA' : '');
+    setQuickCustomNumber(10);
+  };
 
   // Checkout Modal State
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -354,7 +366,7 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
               </div>
 
               {/* Price & Action */}
-              <div className="mt-5 pt-4 border-t border-slate-200 dark:border-neutral-800 flex items-center justify-between">
+              <div className="mt-5 pt-4 border-t border-slate-200 dark:border-neutral-800 flex items-center justify-between gap-2">
                 <div>
                   <span className="text-xl font-bold font-mono-numbers text-slate-900 dark:text-white">
                     Bs. {product.price}
@@ -366,89 +378,256 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
                   )}
                 </div>
 
-                {product.customizable ? (
-                  <button
-                    onClick={() => {
-                      playUiClick();
-                      const element = document.getElementById('tienda');
-                      element?.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                    className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-neutral-200 bg-slate-100 dark:bg-neutral-900 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200 dark:border-neutral-700 rounded-lg transition-colors cursor-pointer"
-                  >
-                    Personalizar 3D
-                  </button>
-                ) : (
-                  <button
-                    onClick={() => {
-                      playUiClick();
-                      setSelectedProductForQuickAdd(product);
-                      setQuickSize(product.sizes[0] || 'M');
-                    }}
-                    className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#E6002B] hover:bg-[#FF1A40] rounded-lg transition-colors cursor-pointer"
-                  >
-                    Comprar
-                  </button>
-                )}
+                <div className="flex items-center gap-1.5">
+                  {product.customizable ? (
+                    <>
+                      <button
+                        onClick={() => {
+                          playUiClick();
+                          const element = document.getElementById('tienda');
+                          element?.scrollIntoView({ behavior: 'smooth' });
+                        }}
+                        className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-neutral-200 bg-slate-100 dark:bg-neutral-900 hover:bg-slate-200 dark:hover:bg-neutral-800 border border-slate-200 dark:border-neutral-700 rounded-lg transition-colors cursor-pointer"
+                        title="Simular en 3D"
+                      >
+                        Simulador 3D
+                      </button>
+                      <button
+                        onClick={() => handleOpenProductModal(product)}
+                        className="px-3 py-1.5 text-xs font-semibold text-white bg-[#E6002B] hover:bg-[#FF1A40] rounded-lg transition-colors cursor-pointer"
+                      >
+                        Comprar
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      onClick={() => handleOpenProductModal(product)}
+                      className="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#E6002B] hover:bg-[#FF1A40] rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-sm"
+                    >
+                      <span>Ver Foto & Comprar</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
         ))}
       </div>
 
-      {/* Quick Add Size Modal */}
+      {/* Comprehensive Product Detail & Purchase Modal */}
       {selectedProductForQuickAdd && createPortal(
         <div
           onClick={() => setSelectedProductForQuickAdd(null)}
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/65 dark:bg-black/85 backdrop-blur-md overflow-y-auto"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-[#101014] border border-slate-200 dark:border-neutral-700 rounded-2xl p-6 max-w-sm w-full shadow-2xl animate-in fade-in zoom-in-95"
+            className="relative bg-white dark:bg-[#101014] border border-slate-200 dark:border-neutral-700 rounded-2xl p-6 sm:p-7 max-w-lg w-full shadow-2xl animate-in fade-in zoom-in-95 my-8"
           >
-            <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white mb-1">
-              Seleccionar Talle
-            </h4>
-            <p className="text-xs text-slate-600 dark:text-neutral-400 mb-4">
-              {selectedProductForQuickAdd.name}
-            </p>
+            {/* Close Button */}
+            <button
+              type="button"
+              aria-label="Cerrar vista de producto"
+              onClick={() => setSelectedProductForQuickAdd(null)}
+              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 dark:bg-neutral-800 hover:bg-slate-200 dark:hover:bg-neutral-700 flex items-center justify-center text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer z-10"
+            >
+              <X className="w-4 h-4" />
+            </button>
 
-            <div className="flex flex-wrap gap-2 mb-6">
-              {selectedProductForQuickAdd.sizes.map((s) => (
-                <button
-                  key={s}
-                  onClick={() => {
-                    playUiClick();
-                    setQuickSize(s);
-                  }}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all cursor-pointer ${
-                    quickSize === s
-                      ? 'border-[#E6002B] bg-[#E6002B] text-white'
-                      : 'border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-700 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
+            {/* Product Photo Presentation */}
+            <div className="relative aspect-[16/10] bg-gradient-to-b from-slate-100 to-slate-200/60 dark:from-neutral-900 dark:to-neutral-950 rounded-xl flex items-center justify-center p-4 mb-4 border border-slate-200 dark:border-neutral-800 overflow-hidden">
+              <span className="absolute top-3 left-3 px-2 py-0.5 rounded bg-white/90 dark:bg-black/75 text-[10px] font-bold text-slate-700 dark:text-neutral-300 uppercase tracking-wider border border-slate-200 dark:border-neutral-700 z-10">
+                {selectedProductForQuickAdd.badge || 'Oficial MC'}
+              </span>
+
+              {selectedProductForQuickAdd.image ? (
+                <img
+                  src={selectedProductForQuickAdd.image}
+                  alt={selectedProductForQuickAdd.name}
+                  className="w-full h-full object-contain filter drop-shadow-[0_12px_22px_rgba(0,0,0,0.3)] dark:drop-shadow-[0_12px_25px_rgba(0,0,0,0.8)]"
+                />
+              ) : (
+                <div className="w-32 h-32 flex items-center justify-center text-neutral-400">
+                  <ShoppingBag className="w-16 h-16 text-[#E6002B]" />
+                </div>
+              )}
             </div>
 
-            <div className="flex gap-2">
+            {/* Header info */}
+            <div className="mb-4">
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-neutral-400 mb-1">
+                <span className="uppercase font-mono text-[#E6002B] font-bold">
+                  {selectedProductForQuickAdd.category}
+                </span>
+                <span className="text-amber-500 font-semibold">★ {selectedProductForQuickAdd.rating} · Stock: {selectedProductForQuickAdd.stock} u.</span>
+              </div>
+              <h3 className="text-xl font-bold font-display text-slate-900 dark:text-white leading-snug">
+                {selectedProductForQuickAdd.name}
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-neutral-400 mt-1 leading-relaxed">
+                {selectedProductForQuickAdd.description}
+              </p>
+            </div>
+
+            {/* Price Box */}
+            <div className="p-3 bg-slate-50 dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 flex items-center justify-between mb-4">
+              <div>
+                <span className="text-[10px] text-slate-500 uppercase block">Precio unitario</span>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-bold font-mono-numbers text-slate-900 dark:text-white">
+                    Bs. {selectedProductForQuickAdd.price}
+                  </span>
+                  {selectedProductForQuickAdd.originalPrice && (
+                    <span className="text-xs line-through text-slate-400">
+                      Bs. {selectedProductForQuickAdd.originalPrice}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">Cantidad:</span>
+                <div className="flex items-center border border-slate-300 dark:border-neutral-700 rounded-lg overflow-hidden bg-white dark:bg-neutral-950">
+                  <button
+                    type="button"
+                    onClick={() => setQuickQty((q) => Math.max(1, q - 1))}
+                    className="px-2 py-1 text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs"
+                  >
+                    -
+                  </button>
+                  <span className="px-2.5 py-1 text-xs font-mono font-bold text-slate-900 dark:text-white">
+                    {quickQty}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuickQty((q) => q + 1)}
+                    className="px-2 py-1 text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Customizer fields ONLY if product is customizable (e.g. Poleras) */}
+            {selectedProductForQuickAdd.customizable ? (
+              <div className="p-3.5 bg-red-50/70 dark:bg-[#E6002B]/10 rounded-xl border border-red-200 dark:border-[#E6002B]/30 mb-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-[#E6002B] uppercase tracking-wider">
+                    Personalización en Espalda (Nombre y Número)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedProductForQuickAdd(null);
+                      const el = document.getElementById('tienda');
+                      el?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    className="text-[11px] text-[#E6002B] underline hover:text-[#FF1A40]"
+                  >
+                    Abrir Simulador 3D
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-0.5">
+                      Nombre en Dorsal
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={14}
+                      value={quickCustomName}
+                      onChange={(e) => setQuickCustomName(e.target.value.toUpperCase())}
+                      placeholder="Ej: CAREAGA"
+                      className="w-full bg-white dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white uppercase font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-0.5">
+                      Número / Dorsal (1-99)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={quickCustomNumber}
+                      onChange={(e) => setQuickCustomNumber(Math.max(1, Math.min(99, Number(e.target.value) || 10)))}
+                      className="w-full bg-white dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 dark:text-white font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="p-2.5 bg-slate-50 dark:bg-neutral-900/40 rounded-xl border border-slate-200 dark:border-neutral-800/80 mb-4 flex items-center gap-2 text-xs text-slate-600 dark:text-neutral-400">
+                <CheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />
+                <span>Artículo oficial despachado según fotografía real seleccionada.</span>
+              </div>
+            )}
+
+            {/* Size Selector */}
+            <div className="mb-5">
+              <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-neutral-400 block mb-1.5">
+                Talle / Medida
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {selectedProductForQuickAdd.sizes.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => {
+                      playUiClick();
+                      setQuickSize(s);
+                    }}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-all cursor-pointer ${
+                      quickSize === s
+                        ? 'border-[#E6002B] bg-[#E6002B] text-white font-bold shadow-sm'
+                        : 'border-slate-200 dark:border-neutral-800 bg-slate-50 dark:bg-neutral-900 text-slate-700 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex flex-col sm:flex-row gap-2">
               <button
-                onClick={() => setSelectedProductForQuickAdd(null)}
-                className="flex-1 py-2 text-xs font-semibold text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-neutral-900 hover:bg-slate-200 dark:hover:bg-neutral-800 rounded-lg cursor-pointer transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
+                type="button"
                 onClick={() => {
                   playUiClick();
-                  onAddToCart(selectedProductForQuickAdd, quickSize);
+                  for (let i = 0; i < quickQty; i++) {
+                    onAddToCart(
+                      selectedProductForQuickAdd,
+                      quickSize,
+                      selectedProductForQuickAdd.customizable ? quickCustomName : undefined,
+                      selectedProductForQuickAdd.customizable ? quickCustomNumber : undefined
+                    );
+                  }
                   setSelectedProductForQuickAdd(null);
                   setIsCartOpen(true);
                 }}
-                className="flex-1 py-2 text-xs font-semibold text-white bg-[#E6002B] hover:bg-[#FF1A40] rounded-lg cursor-pointer transition-colors"
+                className="flex-1 py-3 text-xs font-bold text-white bg-[#E6002B] hover:bg-[#FF1A40] rounded-xl cursor-pointer transition-all shadow-md flex items-center justify-center gap-2"
               >
-                Añadir al Carrito
+                <ShoppingBag className="w-4 h-4" />
+                <span>Añadir al Carrito (Bs. {selectedProductForQuickAdd.price * quickQty})</span>
               </button>
+
+              <a
+                href={`https://wa.me/${whatsappClean}?text=${encodeURIComponent(
+                  `Hola Escuela Martín Careaga, quisiera comprar:\n• Producto: ${selectedProductForQuickAdd.name}\n• Talle: ${quickSize}\n• Cantidad: ${quickQty}\n• Precio: Bs. ${selectedProductForQuickAdd.price * quickQty} BOB${
+                    selectedProductForQuickAdd.customizable
+                      ? `\n• Estampado: "${quickCustomName}" (#${quickCustomNumber})`
+                      : ''
+                  }`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={playUiClick}
+                className="px-4 py-3 bg-emerald-50 dark:bg-emerald-600/20 hover:bg-emerald-100 dark:hover:bg-emerald-600/30 border border-emerald-300 dark:border-emerald-500/50 text-emerald-700 dark:text-emerald-300 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <MessageSquare className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>WhatsApp</span>
+              </a>
             </div>
           </div>
         </div>,
@@ -504,9 +683,19 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
                       key={item.cartItemId}
                       className="bg-slate-50 dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 rounded-xl p-4 flex gap-4 items-start"
                     >
-                      <div className="w-16 h-16 bg-white dark:bg-neutral-950 rounded-lg flex items-center justify-center shrink-0 border border-slate-200 dark:border-neutral-800 font-display font-black text-xl text-[#E6002B]">
-                        {item.customNumber || 'MC'}
-                      </div>
+                      {item.product.image ? (
+                        <div className="w-16 h-16 bg-white dark:bg-neutral-950 rounded-lg p-1 flex items-center justify-center shrink-0 border border-slate-200 dark:border-neutral-800 overflow-hidden shadow-sm">
+                          <img
+                            src={item.product.image}
+                            alt={item.product.name}
+                            className="w-full h-full object-contain filter drop-shadow-sm"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-16 h-16 bg-white dark:bg-neutral-950 rounded-lg flex items-center justify-center shrink-0 border border-slate-200 dark:border-neutral-800 font-display font-black text-xl text-[#E6002B]">
+                          {item.customNumber || 'MC'}
+                        </div>
+                      )}
 
                       <div className="flex-1 min-w-0">
                         <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">{item.product.name}</h4>
