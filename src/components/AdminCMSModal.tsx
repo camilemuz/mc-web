@@ -350,6 +350,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   const [newPlayerBio, setNewPlayerBio] = useState('');
   const [newPlayerImage, setNewPlayerImage] = useState('');
   const [playerCategoryFilter, setPlayerCategoryFilter] = useState<string>('todos');
+  const [playerSearch, setPlayerSearch] = useState('');
+  const [storeSearch, setStoreSearch] = useState('');
+  const [uploadingPhotoId, setUploadingPhotoId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ label: string; onConfirm: () => void } | null>(null);
+  const [bulkMonthlyFee, setBulkMonthlyFee] = useState<number>(
+    content.memberships?.[0]?.monthly ?? 300
+  );
 
   // Product Form State & Filter
   const [isAddingProduct, setIsAddingProduct] = useState(false);
@@ -428,6 +435,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   const handlePlayerImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, playerId?: string) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadingPhotoId(playerId || 'new-player');
     try {
       let dataUrl = await compressImageFile(file, 640, 0.8);
       if (dataUrl.length > 440000) {
@@ -447,6 +455,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     } catch {
       triggerSaveNotification('Error al procesar la foto del jugador');
     } finally {
+      setUploadingPhotoId(null);
       e.target.value = '';
     }
   };
@@ -465,6 +474,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   const handleProductImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, productId?: string) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploadingPhotoId(productId || 'new-product');
     try {
       const dataUrl = await compressImageFile(file, 640, 0.8);
       if (productId) {
@@ -481,6 +491,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     } catch {
       triggerSaveNotification('Error al procesar la foto del producto');
     } finally {
+      setUploadingPhotoId(null);
       e.target.value = '';
     }
   };
@@ -534,9 +545,15 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
       triggerSaveNotification('Debe haber al menos 1 producto en la tienda');
       return;
     }
-    const updated = products.filter((p) => p.id !== id);
-    onUpdateProducts(updated);
-    triggerSaveNotification('Producto eliminado de la tienda');
+    const target = products.find((p) => p.id === id);
+    setConfirmDelete({
+      label: `el producto "${target?.name || 'seleccionado'}"`,
+      onConfirm: () => {
+        const updated = products.filter((p) => p.id !== id);
+        onUpdateProducts(updated);
+        triggerSaveNotification('Producto eliminado de la tienda');
+      },
+    });
   };
 
   if (!isOpen) return null;
@@ -620,9 +637,15 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
       triggerSaveNotification('Debe existir al menos 1 sucursal activa en la plataforma');
       return;
     }
-    const updated = branchesList.filter((b) => b.id !== id);
-    updateBranches(updated);
-    triggerSaveNotification('Sucursal eliminada correctamente');
+    const target = branchesList.find((b) => b.id === id);
+    setConfirmDelete({
+      label: `la sucursal "${target?.name || 'seleccionada'}"`,
+      onConfirm: () => {
+        const updated = branchesList.filter((b) => b.id !== id);
+        updateBranches(updated);
+        triggerSaveNotification('Sucursal eliminada correctamente');
+      },
+    });
   };
 
   // Calendar Event Handlers
@@ -690,9 +713,15 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
   const handleDeletePlayer = (id: string) => {
     playUiClick();
-    const updated = players.filter((p) => p.id !== id);
-    onUpdatePlayers(updated);
-    triggerSaveNotification('Jugador eliminado');
+    const target = players.find((p) => p.id === id);
+    setConfirmDelete({
+      label: `la ficha de "${target?.name || 'jugador'}"`,
+      onConfirm: () => {
+        const updated = players.filter((p) => p.id !== id);
+        onUpdatePlayers(updated);
+        triggerSaveNotification('Jugador eliminado');
+      },
+    });
   };
 
   // News Handlers
@@ -2651,7 +2680,44 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       <Plus className="w-4 h-4 text-[#E6002B]" />
                       <span>Nuevo Jugador para el Plantel</span>
                     </h5>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="p-4 bg-neutral-900/80 border border-[#E6002B]/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="text-xs font-bold text-white block">
+                      Cuota Mensual Única (Categorías Formativas · excepto Primer Plantel)
+                    </span>
+                    <span className="text-[11px] text-neutral-400">
+                      Actualiza el costo mensual estándar (por defecto 300 Bs.) para todas las categorías en un clic.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <input
+                      type="number"
+                      min={0}
+                      value={bulkMonthlyFee}
+                      onChange={(e) => setBulkMonthlyFee(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-24 bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-white font-mono text-right"
+                    />
+                    <span className="text-xs font-mono text-neutral-400">Bs.</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playUiClick();
+                        const updated = content.memberships.map((m) => ({
+                          ...m,
+                          monthly: bulkMonthlyFee,
+                          annual: bulkMonthlyFee * 10,
+                        }));
+                        updateMemberships(updated);
+                        triggerSaveNotification(`¡Cuota mensual actualizada a ${bulkMonthlyFee} Bs.!`);
+                      }}
+                      className="px-3.5 py-1.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold rounded-lg cursor-pointer transition-colors"
+                    >
+                      Aplicar
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div>
                         <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Nombre Completo</label>
                         <input
@@ -2809,26 +2875,38 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   </form>
                 )}
 
-                {/* Filter Selector */}
-                <div className="flex flex-wrap items-center gap-2 pb-2">
-                  {[
-                    { id: 'todos', label: 'Todos' },
-                    { id: 'primer-plantel', label: 'Primer Plantel' },
-                    { id: 'escuela-juvenil', label: 'Escuela Juvenil' },
-                    { id: 'staff', label: 'Cuerpo Técnico' }
-                  ].map((f) => (
-                    <button
-                      key={f.id}
-                      onClick={() => setPlayerCategoryFilter(f.id)}
-                      className={`px-3 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer ${
-                        playerCategoryFilter === f.id
-                          ? 'bg-[#E6002B] text-white font-bold'
-                          : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
+                {/* Filter Selector + Search */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { id: 'todos', label: 'Todos' },
+                      { id: 'primer-plantel', label: 'Primer Plantel' },
+                      { id: 'escuela-juvenil', label: 'Escuela Juvenil' },
+                      { id: 'staff', label: 'Cuerpo Técnico' }
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        onClick={() => setPlayerCategoryFilter(f.id)}
+                        className={`px-3 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer ${
+                          playerCategoryFilter === f.id
+                            ? 'bg-[#E6002B] text-white font-bold'
+                            : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={playerSearch}
+                      onChange={(e) => setPlayerSearch(e.target.value)}
+                      placeholder="Buscar jugador o dorsal..."
+                      className="w-full bg-neutral-950 border border-neutral-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-[#E6002B]"
+                    />
+                  </div>
                 </div>
 
                 {/* List of Players */}
@@ -2837,6 +2915,15 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     .filter((p) =>
                       playerCategoryFilter === 'todos' ? true : p.category === playerCategoryFilter
                     )
+                    .filter((p) => {
+                      const q = playerSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        p.name.toLowerCase().includes(q) ||
+                        (p.nickname || '').toLowerCase().includes(q) ||
+                        String(p.number).includes(q)
+                      );
+                    })
                     .map((player) => (
                       <div
                         key={player.id}
@@ -3260,7 +3347,44 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="p-4 bg-neutral-900/80 border border-[#E6002B]/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="text-xs font-bold text-white block">
+                      Cuota Mensual Única (Categorías Formativas · excepto Primer Plantel)
+                    </span>
+                    <span className="text-[11px] text-neutral-400">
+                      Actualiza el costo mensual estándar (por defecto 300 Bs.) para todas las categorías en un clic.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <input
+                      type="number"
+                      min={0}
+                      value={bulkMonthlyFee}
+                      onChange={(e) => setBulkMonthlyFee(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-24 bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-white font-mono text-right"
+                    />
+                    <span className="text-xs font-mono text-neutral-400">Bs.</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playUiClick();
+                        const updated = content.memberships.map((m) => ({
+                          ...m,
+                          monthly: bulkMonthlyFee,
+                          annual: bulkMonthlyFee * 10,
+                        }));
+                        updateMemberships(updated);
+                        triggerSaveNotification(`¡Cuota mensual actualizada a ${bulkMonthlyFee} Bs.!`);
+                      }}
+                      className="px-3.5 py-1.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold rounded-lg cursor-pointer transition-colors"
+                    >
+                      Aplicar
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {content.memberships.map((plan, pIdx) => (
                     <div
                       key={plan.id}
@@ -3573,7 +3697,44 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       <span>Nuevo Producto para la Tienda</span>
                     </h5>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="p-4 bg-neutral-900/80 border border-[#E6002B]/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="text-xs font-bold text-white block">
+                      Cuota Mensual Única (Categorías Formativas · excepto Primer Plantel)
+                    </span>
+                    <span className="text-[11px] text-neutral-400">
+                      Actualiza el costo mensual estándar (por defecto 300 Bs.) para todas las categorías en un clic.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <input
+                      type="number"
+                      min={0}
+                      value={bulkMonthlyFee}
+                      onChange={(e) => setBulkMonthlyFee(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-24 bg-neutral-950 border border-neutral-700 rounded-lg px-3 py-1.5 text-xs font-bold text-white font-mono text-right"
+                    />
+                    <span className="text-xs font-mono text-neutral-400">Bs.</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playUiClick();
+                        const updated = content.memberships.map((m) => ({
+                          ...m,
+                          monthly: bulkMonthlyFee,
+                          annual: bulkMonthlyFee * 10,
+                        }));
+                        updateMemberships(updated);
+                        triggerSaveNotification(`¡Cuota mensual actualizada a ${bulkMonthlyFee} Bs.!`);
+                      }}
+                      className="px-3.5 py-1.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold rounded-lg cursor-pointer transition-colors"
+                    >
+                      Aplicar
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="sm:col-span-2">
                         <label className="text-[11px] font-mono uppercase text-neutral-400 block mb-1">Nombre del Producto</label>
                         <input
@@ -3732,27 +3893,39 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   </form>
                 )}
 
-                {/* Filter Selector */}
-                <div className="flex flex-wrap items-center gap-2 pb-2">
-                  {[
-                    { id: 'todos', label: 'Todos' },
-                    { id: 'camisetas', label: 'Poleras / Camisetas' },
-                    { id: 'entrenamiento', label: 'Deportivos / Buzos' },
-                    { id: 'accesorios', label: 'Chalinas & Accesorios' },
-                    { id: 'escuela', label: 'Escuela Martín Careaga' }
-                  ].map((f) => (
-                    <button
-                      key={f.id}
-                      onClick={() => setStoreCategoryFilter(f.id)}
-                      className={`px-3 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer ${
-                        storeCategoryFilter === f.id
-                          ? 'bg-[#E6002B] text-white font-bold'
-                          : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
-                      }`}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
+                {/* Filter Selector + Search */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[
+                      { id: 'todos', label: 'Todos' },
+                      { id: 'camisetas', label: 'Poleras / Camisetas' },
+                      { id: 'entrenamiento', label: 'Deportivos / Buzos' },
+                      { id: 'accesorios', label: 'Chalinas & Accesorios' },
+                      { id: 'escuela', label: 'Escuela Martín Careaga' }
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        onClick={() => setStoreCategoryFilter(f.id)}
+                        className={`px-3 py-1 rounded-lg text-xs font-mono transition-colors cursor-pointer ${
+                          storeCategoryFilter === f.id
+                            ? 'bg-[#E6002B] text-white font-bold'
+                            : 'bg-neutral-900 text-neutral-400 hover:text-white border border-neutral-800'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={storeSearch}
+                      onChange={(e) => setStoreSearch(e.target.value)}
+                      placeholder="Buscar polera, chalina, deportivo..."
+                      className="w-full bg-neutral-950 border border-neutral-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-[#E6002B]"
+                    />
+                  </div>
                 </div>
 
                 {/* Catalog Grid */}
@@ -3761,6 +3934,11 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     .filter((p) =>
                       storeCategoryFilter === 'todos' ? true : p.category === storeCategoryFilter
                     )
+                    .filter((p) => {
+                      const q = storeSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return p.name.toLowerCase().includes(q) || (p.badge || '').toLowerCase().includes(q);
+                    })
                     .map((prod) => (
                       <div
                         key={prod.id}
@@ -4698,6 +4876,46 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
             )}
         </main>
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {confirmDelete && (
+        <div
+          onClick={() => setConfirmDelete(null)}
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm bg-[#0E0E12] border border-neutral-700 rounded-2xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95"
+          >
+            <h4 className="text-lg font-bold font-display text-white">
+              Confirmar Eliminación
+            </h4>
+            <p className="text-xs text-neutral-300 leading-relaxed">
+              ¿Seguro que deseas eliminar {confirmDelete.label}? Esta acción se sincronizará con Firestore inmediatamente.
+            </p>
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(null)}
+                className="flex-1 py-2.5 bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 text-neutral-300 text-xs font-semibold rounded-xl cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const action = confirmDelete.onConfirm;
+                  setConfirmDelete(null);
+                  action();
+                }}
+                className="flex-1 py-2.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-bold rounded-xl cursor-pointer shadow-md"
+              >
+                Sí, Eliminar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

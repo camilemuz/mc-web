@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import {
   collection,
   doc,
@@ -32,7 +32,9 @@ import { FanZoneSection } from './components/FanZoneSection';
 import { NewsSection } from './components/NewsSection';
 import { ContactDirectSection } from './components/ContactDirectSection';
 import { AdminLoginModal } from './components/AdminLoginModal';
-import { AdminCMSModal } from './components/AdminCMSModal';
+const AdminCMSModal = lazy(() =>
+  import('./components/AdminCMSModal').then((m) => ({ default: m.AdminCMSModal }))
+);
 import { PRODUCTS_DATA, CURRENT_LIVE_MATCH, NEWS_DATA, PLAYERS_DATA } from './data/mockData';
 import { useSiteContent, SyncStatus } from './utils/ContentContext';
 import { useAuth } from './utils/AuthContext';
@@ -719,27 +721,35 @@ export default function App() {
 
   const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  // If in Admin view and verified, render dedicated Admin CMS Page
+  // If in Admin view and verified, render dedicated Admin CMS Page (lazy-loaded)
   if (currentView === 'admin' && isAdmin) {
     return (
-      <AdminCMSModal
-        isOpen={true}
-        onClose={handleBackToSite}
-        onLogout={handleLogout}
-        liveMatch={liveMatch}
-        onUpdateLiveMatch={handleUpdateLiveMatch}
-        products={products}
-        onUpdateProducts={handleUpdateProducts}
-        news={news}
-        onUpdateNews={handleUpdateNews}
-        players={players}
-        onUpdatePlayers={handleUpdatePlayers}
-        leads={leads}
-        onUpdateLeadStatus={handleUpdateLeadStatus}
-        onDeleteLead={handleDeleteLead}
-        cloudSyncState={cloudSyncState}
-        cloudSyncError={cloudSyncError}
-      />
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#070709] text-white flex items-center justify-center text-xs font-mono">
+            Cargando Panel Administrador CMS...
+          </div>
+        }
+      >
+        <AdminCMSModal
+          isOpen={true}
+          onClose={handleBackToSite}
+          onLogout={handleLogout}
+          liveMatch={liveMatch}
+          onUpdateLiveMatch={handleUpdateLiveMatch}
+          products={products}
+          onUpdateProducts={handleUpdateProducts}
+          news={news}
+          onUpdateNews={handleUpdateNews}
+          players={players}
+          onUpdatePlayers={handleUpdatePlayers}
+          leads={leads}
+          onUpdateLeadStatus={handleUpdateLeadStatus}
+          onDeleteLead={handleDeleteLead}
+          cloudSyncState={cloudSyncState}
+          cloudSyncError={cloudSyncError}
+        />
+      </Suspense>
     );
   }
 
