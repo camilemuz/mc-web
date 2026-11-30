@@ -21,7 +21,7 @@ import {
 } from '../content';
 export type { SquadItem };
 import { EVENTS_DATA as DEFAULT_EVENTS } from '../data/mockData';
-import { ClubEvent } from '../types';
+import { ClubAlert, ClubEvent } from '../types';
 
 export interface HeroData {
   headline: string[];
@@ -275,6 +275,7 @@ export interface SiteContentState {
   clubInfo: ClubInfo;
   branches: ClubBranch[];
   events: ClubEvent[];
+  clubAlerts: ClubAlert[];
 }
 
 export const DEFAULT_CLUB_INFO: ClubInfo = {
@@ -324,29 +325,54 @@ const INITIAL_CONTENT: SiteContentState = {
   clubInfo: { ...DEFAULT_CLUB_INFO },
   branches: DEFAULT_BRANCHES.map((b) => ({ ...b })),
   events: DEFAULT_EVENTS.map((e) => ({ ...e })),
+  clubAlerts: [],
 };
 
 const STORAGE_KEY = 'mc_site_content_dynamic_v6';
 
-export function normalizeBranches(list: Partial<ClubBranch>[]): ClubBranch[] {
+export function normalizeBranches(
+  list: Partial<ClubBranch>[],
+  options?: { preserveWhitespace?: boolean }
+): ClubBranch[] {
+  const preserve = Boolean(options?.preserveWhitespace);
   const cleaned = list
-    .filter((b) => b && (b.name || b.zone))
+    .filter((b) => Boolean(b) && (preserve || Boolean(b.name || b.zone)))
     .map((b, idx) => {
-      const name = String(b.name || `Sede ${idx + 1}`).trim().slice(0, 120);
-      const zone = String(b.zone || 'La Paz').trim().slice(0, 80);
-      const address = String(b.address || `${name}, ${zone}, La Paz, Bolivia`).trim().slice(0, 220);
-      const fallbackMaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name}, ${zone}, La Paz, Bolivia`)}`;
+      const formatText = (val: unknown, fallback: string, maxLen: number) => {
+        const raw = val === undefined || val === null ? fallback : String(val);
+        if (preserve) {
+          return raw.slice(0, maxLen);
+        }
+        const trimmed = raw.trim();
+        return (trimmed.length > 0 ? trimmed : fallback).slice(0, maxLen);
+      };
+
+      const name = formatText(b.name, `Sede ${idx + 1}`, 120);
+      const zone = formatText(b.zone, 'La Paz', 80);
+      const address = formatText(b.address, `${name || `Sede ${idx + 1}`}, ${zone || 'La Paz'}, La Paz, Bolivia`, 220);
+      const fallbackMaps = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        `${(name || `Sede ${idx + 1}`).trim()}, ${(zone || 'La Paz').trim()}, La Paz, Bolivia`
+      )}`;
       return {
         id: String(b.id || `branch-${idx + 1}`).trim() || `branch-${idx + 1}`,
         name,
         zone,
         address,
-        scheduleGroup1: String(b.scheduleGroup1 || 'Sub 7 a Sub 13: 15:00 a 16:30').trim().slice(0, 120),
-        scheduleGroup2: String(b.scheduleGroup2 || 'Sub 15 a Sub 19: 16:30 a 18:00').trim().slice(0, 120),
-        daysNote: String(b.daysNote ?? '').trim().slice(0, 140),
-        statusBadge: String(b.statusBadge || (b.active !== false ? 'Sede Activa' : 'Pausada')).trim().slice(0, 48),
-        mapsUrl: String(b.mapsUrl || fallbackMaps).trim().slice(0, 500),
-        mapQuery: String(b.mapQuery || `${zone}, La Paz, Bolivia`).trim().slice(0, 180),
+        scheduleGroup1: formatText(b.scheduleGroup1, 'Sub 7 a Sub 13: 15:00 a 16:30', 120),
+        scheduleGroup2: formatText(b.scheduleGroup2, 'Sub 15 a Sub 19: 16:30 a 18:00', 120),
+        daysNote:
+          b.daysNote === undefined || b.daysNote === null
+            ? ''
+            : preserve
+              ? String(b.daysNote).slice(0, 140)
+              : String(b.daysNote).trim().slice(0, 140),
+        statusBadge: formatText(
+          b.statusBadge,
+          b.active !== false ? 'Sede Activa' : 'Pausada',
+          48
+        ),
+        mapsUrl: formatText(b.mapsUrl, fallbackMaps, 500),
+        mapQuery: formatText(b.mapQuery, `${(zone || 'La Paz').trim()}, La Paz, Bolivia`, 180),
         active: typeof b.active === 'boolean' ? b.active : true,
         isPrimary: Boolean(b.isPrimary),
       };
@@ -412,6 +438,7 @@ function mergeWithInitial(parsed: Partial<SiteContentState>): SiteContentState {
     heroPlayers: heroPlayersMerged,
     memberships: membershipsMerged,
     branches: branchesMerged,
+    clubAlerts: Array.isArray(parsed.clubAlerts) ? parsed.clubAlerts.slice(0, 30) : [],
     clubInfo: {
       ...INITIAL_CONTENT.clubInfo,
       ...(parsed.clubInfo || {}),
@@ -439,6 +466,7 @@ interface ContentContextType {
   updateClubInfo: (info: Partial<ClubInfo>) => void;
   updateBranches: (branches: ClubBranch[]) => void;
   updateEvents: (events: ClubEvent[]) => void;
+  updateClubAlerts: (alerts: ClubAlert[]) => void;
   resetAllContent: () => void;
   exportContentJson: () => string;
   importContentJson: (jsonString: string) => boolean;
@@ -458,6 +486,7 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isSyncedCloud, setIsSyncedCloud] = useState(false);
   const [contentSyncState, setContentSyncState] = useState<SyncStatus>('idle');
   const saveTimerRef = React.useRef<number | null>(null);
+  const lastLocalWriteAtRef = React.useRef<number>(0);
 
   const [content, setContent] = useState<SiteContentState>(() => {
     try {
@@ -490,7 +519,13 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const unsubscribe = onSnapshot(
       contentDocRef,
       (snap) => {
-        if (saveTimerRef.current !== null) return;
+        if (
+          saveTimerRef.current !== null ||
+          snap.metadata.hasPendingWrites ||
+          Date.now() - lastLocalWriteAtRef.current < 2000
+        ) {
+          return;
+        }
         if (snap.exists()) {
           const data = snap.data();
           if (data && data.payload && typeof data.payload === 'object') {
@@ -543,12 +578,14 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
         return;
       }
       try {
+        lastLocalWriteAtRef.current = Date.now();
         await setDoc(doc(db, 'site_config', 'content'), {
           kind: 'content',
           payload: stripUndefined(nextState),
           updatedBy: uid,
           updatedAt: serverTimestamp(),
         });
+        lastLocalWriteAtRef.current = Date.now();
         setContentSyncState('saved');
       } catch (error) {
         setContentSyncState('error');
@@ -623,7 +660,7 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const updateBranches = (branchesInput: ClubBranch[]) => {
-    const normalized = normalizeBranches(branchesInput);
+    const normalized = normalizeBranches(branchesInput, { preserveWhitespace: true });
     const primary = normalized.find((b) => b.isPrimary) || normalized[0];
     applyContentUpdate((prev) => ({
       ...prev,
@@ -645,6 +682,10 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const updateEvents = (events: ClubEvent[]) => {
     applyContentUpdate((prev) => ({ ...prev, events }));
+  };
+
+  const updateClubAlerts = (clubAlerts: ClubAlert[]) => {
+    applyContentUpdate((prev) => ({ ...prev, clubAlerts: clubAlerts.slice(0, 30) }));
   };
 
   const resetAllContent = () => {
@@ -697,6 +738,7 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateClubInfo,
         updateBranches,
         updateEvents,
+        updateClubAlerts,
         resetAllContent,
         exportContentJson,
         importContentJson,

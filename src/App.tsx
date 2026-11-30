@@ -255,7 +255,7 @@ export function sanitizeLeadPayload(newLead: AcademyLead, fallbackBranch = 'Sede
 }
 
 export default function App() {
-  const { content } = useSiteContent();
+  const { content, updateClubAlerts } = useSiteContent();
   const { isAdmin, authReady, signOutAdmin } = useAuth();
 
   // Live Match State (real-time synced with Firestore site_config/live_match)
@@ -273,8 +273,11 @@ export default function App() {
   // Academy Leads State (PII-isolated: synced ONLY when verified Admin is logged in)
   const [leads, setLeads] = useState<AcademyLead[]>([]);
 
-  // Club Push Alerts State (Real-time synced with Firestore alerts collection)
-  const [alerts, setAlerts] = useState<ClubAlert[]>([]);
+  // Club Push Alerts (real-time synced with Firestore via site_config/content)
+  const alerts = React.useMemo<ClubAlert[]>(() => {
+    const raw = Array.isArray(content.clubAlerts) ? content.clubAlerts : [];
+    return [...raw].sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  }, [content.clubAlerts]);
   const [activeToastAlert, setActiveToastAlert] = useState<{
     id: string;
     title: string;
@@ -432,64 +435,28 @@ export default function App() {
     );
   }, []);
 
-  // 4b. Real-time Firestore listener: Club Push Alerts
+  // 4b. Trigger live toast & browser notifications when a new Club Alert arrives in real time
   useEffect(() => {
-    const colRef = collection(db, 'club_alerts');
-    return onSnapshot(
-      colRef,
-      (snapshot) => {
-        const list: ClubAlert[] = snapshot.docs
-          .map((d) => {
-            const data = d.data();
-            const cat =
-              data.category === 'partido' || data.category === 'noticia' || data.category === 'aviso'
-                ? (data.category as ClubAlertCategory)
-                : 'aviso';
-            const tsMs =
-              data.createdAt && typeof data.createdAt.toMillis === 'function'
-                ? data.createdAt.toMillis()
-                : 0;
-            return {
-              id: d.id,
-              title: String(data.title || 'Aviso Club MC'),
-              body: String(data.body || ''),
-              category: cat,
-              urgent: Boolean(data.urgent),
-              linkSection: typeof data.linkSection === 'string' ? data.linkSection : '#match-center',
-              createdBy: String(data.createdBy || ''),
-              createdAtLabel: String(data.createdAtLabel || 'Reciente'),
-              createdAtMs: tsMs,
-            };
-          })
-          .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+    if (!alertsBootstrappedRef.current) {
+      alerts.forEach((a) => seenAlertIdsRef.current.add(a.id));
+      alertsBootstrappedRef.current = true;
+      return;
+    }
 
-        setAlerts(list);
+    const prefs = loadPushPrefs();
+    const newest = alerts.find((a) => !seenAlertIdsRef.current.has(a.id));
+    alerts.forEach((a) => seenAlertIdsRef.current.add(a.id));
 
-        if (!alertsBootstrappedRef.current) {
-          list.forEach((a) => seenAlertIdsRef.current.add(a.id));
-          alertsBootstrappedRef.current = true;
-          return;
+    if (newest && isClubAlertRecent(newest)) {
+      const shouldNotify = !prefs.enabled || alertMatchesTopics(newest.category, prefs.topics);
+      if (shouldNotify) {
+        setActiveToastAlert(newest);
+        if (prefs.enabled) {
+          void showBrowserClubNotification(newest);
         }
-
-        const prefs = loadPushPrefs();
-        const newest = list.find((a) => !seenAlertIdsRef.current.has(a.id));
-        list.forEach((a) => seenAlertIdsRef.current.add(a.id));
-
-        if (newest && isClubAlertRecent(newest)) {
-          const shouldNotify = !prefs.enabled || alertMatchesTopics(newest.category, prefs.topics);
-          if (shouldNotify) {
-            setActiveToastAlert(newest);
-            if (prefs.enabled) {
-              void showBrowserClubNotification(newest);
-            }
-          }
-        }
-      },
-      (error) => {
-        handleFirestoreError(error, OperationType.LIST, 'club_alerts', false);
       }
-    );
-  }, []);
+    }
+  }, [alerts]);
 
   // Foreground FCM push listener
   useEffect(() => {
@@ -754,7 +721,7 @@ export default function App() {
     }
   }, []);
 
-  // Firestore Write: Admin publishes Club Push Alert
+  // Firestore Write: Admin publishes Club Push Alert (stored in real-time site_config/content)
   const handlePublishAlert = useCallback(
     async (payload: {
       title: string;
@@ -765,9 +732,10 @@ export default function App() {
     }): Promise<boolean> => {
       const uid = auth.currentUser?.uid;
       if (!uid) return false;
-      const id = sanitizeId(`alert-${Date.now()}`, 'alert');
-      const createdAtLabel = formatAlertTimestamp(new Date());
-      const docData = {
+      const now = Date.now();
+      const id = sanitizeId(`alert-${now}`, 'alert');
+      const createdAtLabel = formatAlertTimestamp(new Date(now));
+      const newAlert: ClubAlert = {
         id,
         title: payload.title.trim().slice(0, 140),
         body: payload.body.trim().slice(0, 400),
@@ -776,40 +744,24 @@ export default function App() {
         linkSection: (payload.linkSection || '#match-center').slice(0, 64),
         createdBy: uid,
         createdAtLabel: createdAtLabel.slice(0, 64),
-        createdAt: serverTimestamp(),
+        createdAtMs: now,
       };
-      setCloudSyncState('saving');
-      setCloudSyncError(null);
-      try {
-        await setDoc(doc(db, 'club_alerts', id), docData);
-        setCloudSyncState('saved');
-        return true;
-      } catch (error) {
-        setCloudSyncState('error');
-        setCloudSyncError(error instanceof Error ? error.message : 'Error al publicar alerta');
-        handleFirestoreError(error, OperationType.CREATE, `club_alerts/${id}`, false);
-        return false;
-      }
+      const nextList = [newAlert, ...alerts.filter((a) => a.id !== id)].slice(0, 30);
+      updateClubAlerts(nextList);
+      setCloudSyncState('saved');
+      return true;
     },
-    []
+    [alerts, updateClubAlerts]
   );
 
   // Firestore Delete: Admin deletes Club Push Alert
-  const handleDeleteAlert = useCallback(async (alertId: string): Promise<void> => {
-    setAlerts((prev) => prev.filter((a) => a.id !== alertId));
-    if (!auth.currentUser) return;
-    const safeId = sanitizeId(alertId, 'alert');
-    setCloudSyncState('saving');
-    setCloudSyncError(null);
-    try {
-      await deleteDoc(doc(db, 'club_alerts', safeId));
+  const handleDeleteAlert = useCallback(
+    async (alertId: string): Promise<void> => {
+      updateClubAlerts(alerts.filter((a) => a.id !== alertId));
       setCloudSyncState('saved');
-    } catch (error) {
-      setCloudSyncState('error');
-      setCloudSyncError(error instanceof Error ? error.message : 'Error al eliminar alerta');
-      handleFirestoreError(error, OperationType.DELETE, `club_alerts/${safeId}`, false);
-    }
-  }, []);
+    },
+    [alerts, updateClubAlerts]
+  );
 
   // Firestore Write: Public visitor submits new Academy/Contact Lead
   const handleNewLead = useCallback(

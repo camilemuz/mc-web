@@ -90,7 +90,7 @@ export const AdminPushAlertsTab: React.FC<AdminPushAlertsTabProps> = ({
   const [subStats, setSubStats] = useState({ total: 0, fcm: 0, browser: 0 });
   const vapidReady = hasVapidKeyConfigured();
 
-  // Admin-only real-time listener for push subscriber counts
+  // Admin-only real-time listener for push subscriber counts (optional until push_subscriptions rules are deployed)
   useEffect(() => {
     const colRef = collection(db, 'push_subscriptions');
     return onSnapshot(
@@ -110,6 +110,10 @@ export const AdminPushAlertsTab: React.FC<AdminPushAlertsTabProps> = ({
         });
       },
       (error) => {
+        const code = (error as { code?: string })?.code;
+        if (code === 'permission-denied') {
+          return;
+        }
         handleFirestoreError(error, OperationType.LIST, 'push_subscriptions', false);
       }
     );

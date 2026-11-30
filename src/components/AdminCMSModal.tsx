@@ -3726,8 +3726,16 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             rows={3}
                             value={plan.features.join('\n')}
                             onChange={(e) => {
-                              const updated = [...content.memberships];
-                              updated[pIdx].features = e.target.value.split('\n').filter((f) => f.trim().length > 0);
+                              const updated = content.memberships.map((item, i) =>
+                                i === pIdx ? { ...item, features: e.target.value.split('\n') } : item
+                              );
+                              updateMemberships(updated);
+                            }}
+                            onBlur={(e) => {
+                              const cleaned = e.target.value.split('\n').filter((f) => f.trim().length > 0);
+                              const updated = content.memberships.map((item, i) =>
+                                i === pIdx ? { ...item, features: cleaned } : item
+                              );
                               updateMemberships(updated);
                             }}
                             className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded p-2 text-xs text-slate-700 dark:text-neutral-300 font-mono resize-none"

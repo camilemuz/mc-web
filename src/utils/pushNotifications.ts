@@ -153,6 +153,8 @@ async function persistSubscriptionInFirestore(params: {
   try {
     await setDoc(doc(db, 'push_subscriptions', params.subId), docData);
   } catch (error) {
+    const code = (error as { code?: string })?.code;
+    if (code === 'permission-denied') return;
     handleFirestoreError(
       error,
       OperationType.WRITE,
@@ -326,12 +328,15 @@ export async function unsubscribeFromClubPush(): Promise<void> {
     try {
       await deleteDoc(doc(db, 'push_subscriptions', current.subId));
     } catch (error) {
-      handleFirestoreError(
-        error,
-        OperationType.DELETE,
-        `push_subscriptions/${current.subId}`,
-        false
-      );
+      const code = (error as { code?: string })?.code;
+      if (code !== 'permission-denied') {
+        handleFirestoreError(
+          error,
+          OperationType.DELETE,
+          `push_subscriptions/${current.subId}`,
+          false
+        );
+      }
     }
   }
   savePushPrefs({

@@ -104,12 +104,14 @@ export const SectionMemberships: React.FC = () => {
 
               {/* Features List */}
               <ul className="space-y-3 mb-8">
-                {plan.features.map((feat, idx) => (
-                  <li key={idx} className="flex items-center gap-3 text-xs text-slate-700 dark:text-neutral-300">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#E6002B] shrink-0" />
-                    <span>{feat}</span>
-                  </li>
-                ))}
+                {plan.features
+                  .filter((feat) => feat.trim().length > 0)
+                  .map((feat, idx) => (
+                    <li key={idx} className="flex items-center gap-3 text-xs text-slate-700 dark:text-neutral-300">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#E6002B] shrink-0" />
+                      <span>{feat}</span>
+                    </li>
+                  ))}
               </ul>
             </div>
 
