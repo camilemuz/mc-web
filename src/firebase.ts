@@ -1,6 +1,12 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { initializeFirestore, getFirestore, Firestore } from 'firebase/firestore';
+import {
+  initializeFirestore,
+  getFirestore,
+  memoryLocalCache,
+  enableNetwork,
+  Firestore,
+} from 'firebase/firestore';
 
 // Public Web SDK configuration for Firebase project: club-mc-web
 const firebaseConfig = {
@@ -16,17 +22,38 @@ export const ADMIN_EMAIL = 'lemuzmujiquita@gmail.com';
 
 export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
+const globalForFirebase = globalThis as typeof globalThis & {
+  __MC_FIRESTORE_DB__?: Firestore;
+  __MC_ONLINE_LISTENER_BOUND__?: boolean;
+};
+
 function createFirestoreInstance(): Firestore {
+  if (globalForFirebase.__MC_FIRESTORE_DB__) {
+    return globalForFirebase.__MC_FIRESTORE_DB__;
+  }
+  let instance: Firestore;
   try {
-    return initializeFirestore(app, {
-      experimentalForceLongPolling: true,
+    instance = initializeFirestore(app, {
+      experimentalAutoDetectLongPolling: true,
+      localCache: memoryLocalCache(),
+      ignoreUndefinedProperties: true,
     });
   } catch {
-    return getFirestore(app);
+    instance = getFirestore(app);
   }
+  globalForFirebase.__MC_FIRESTORE_DB__ = instance;
+  return instance;
 }
 
 export const db = createFirestoreInstance();
+
+if (typeof window !== 'undefined' && !globalForFirebase.__MC_ONLINE_LISTENER_BOUND__) {
+  globalForFirebase.__MC_ONLINE_LISTENER_BOUND__ = true;
+  window.addEventListener('online', () => {
+    void enableNetwork(db).catch(() => {});
+  });
+}
+
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
