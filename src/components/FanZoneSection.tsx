@@ -398,8 +398,8 @@ export const FanZoneSection: React.FC = () => {
       </div>
 
       {/* Interactive Club Mini-Games Arcade inside Fan Zone */}
-      <div className="mt-10 bg-white dark:bg-[#0A0A0C] border border-slate-200 dark:border-neutral-800 rounded-2xl p-6 sm:p-8 shadow-md dark:shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
+      <div className="mt-10 bg-white dark:bg-[#0A0A0C] border border-slate-200 dark:border-neutral-800 rounded-2xl p-5 sm:p-6 shadow-md dark:shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
           <div>
             <div className="flex items-center gap-2 text-xs font-semibold text-[#E6002B] uppercase tracking-wider mb-1">
               <Gamepad2 className="w-4 h-4" />
@@ -410,7 +410,7 @@ export const FanZoneSection: React.FC = () => {
             </h3>
           </div>
           <span className="text-xs text-slate-500 dark:text-neutral-400">
-            Pon a prueba tus reflejos directamente desde tu celular o PC
+            Juega, guarda tu récord con tu nombre y defiende el #1
           </span>
         </div>
         <SoccerMiniGames />
