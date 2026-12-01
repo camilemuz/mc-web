@@ -601,6 +601,29 @@ function mergeWithInitial(parsed: Partial<SiteContentState>): SiteContentState {
         }))
       : INITIAL_CONTENT.fixtures.map((f) => ({ ...f }));
 
+  const squadsMerged: SquadItem[] =
+    Array.isArray(parsed.squads) && parsed.squads.length > 0
+      ? parsed.squads.map((s) => {
+          const isPrimerPlantel =
+            s.id === 'primer-plantel' ||
+            String(s.name || '').toLowerCase().includes('primer plantel');
+          const existingLabel = typeof s.durationLabel === 'string' ? s.durationLabel.trim() : '';
+          if (existingLabel) {
+            return {
+              ...s,
+              durationLabel: existingLabel,
+              metrics: Array.isArray(s.metrics) ? s.metrics : [],
+            };
+          }
+          return {
+            ...s,
+            minutes: isPrimerPlantel ? 150 : 90,
+            durationLabel: isPrimerPlantel ? '2 a 3 hs (o 1h 30min)' : '1h 30min',
+            metrics: Array.isArray(s.metrics) ? s.metrics : [],
+          };
+        })
+      : INITIAL_CONTENT.squads.map((s) => ({ ...s, metrics: s.metrics.map((m) => ({ ...m })) }));
+
   return {
     ...INITIAL_CONTENT,
     ...parsed,
@@ -614,6 +637,7 @@ function mergeWithInitial(parsed: Partial<SiteContentState>): SiteContentState {
           : INITIAL_CONTENT.aboutUs.pillars,
     },
     heroPlayers: heroPlayersMerged,
+    squads: squadsMerged,
     memberships: membershipsMerged,
     branches: branchesMerged,
     fixtures: fixturesMerged,

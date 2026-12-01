@@ -3074,7 +3074,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       Planteles y Categorías Formativas ({content.squads.length})
                     </h4>
                     <p className="text-xs text-slate-600 dark:text-neutral-400">
-                      Desde Sub-7 hasta Primer Plantel. Edita nombres, minutos de práctica, niveles y descripciones.
+                      Desde Sub-7 hasta Primer Plantel. Edita nombres, duración de entrenamiento (ej. 1h 30min o 2 a 3 hs), niveles y descripciones.
                     </p>
                   </div>
                   <button
@@ -3092,14 +3092,14 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       key={squad.id}
                       className="p-4 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3"
                     >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-2.5 flex-1">
                           <input
                             type="text"
                             value={squad.name}
                             onChange={(e) => {
                               const updated = [...content.squads];
-                              updated[sIdx].name = e.target.value;
+                              updated[sIdx] = { ...updated[sIdx], name: e.target.value };
                               updateSquads(updated);
                             }}
                             className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-sm font-bold text-slate-900 dark:text-white max-w-[180px]"
@@ -3109,24 +3109,35 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                             value={squad.level}
                             onChange={(e) => {
                               const updated = [...content.squads];
-                              updated[sIdx].level = e.target.value;
+                              updated[sIdx] = { ...updated[sIdx], level: e.target.value };
                               updateSquads(updated);
                             }}
                             placeholder="Nivel (ej: Formativo)"
-                            className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-slate-700 dark:text-neutral-300 max-w-[140px]"
+                            className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-slate-700 dark:text-neutral-300 max-w-[130px]"
                           />
-                          <div className="flex items-center gap-1 text-xs text-slate-600 dark:text-neutral-400">
+                          <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-neutral-400">
+                            <Clock className="w-3.5 h-3.5 text-[#E6002B] shrink-0" />
                             <input
-                              type="number"
-                              value={squad.minutes}
+                              type="text"
+                              value={
+                                squad.durationLabel ??
+                                (squad.id === 'primer-plantel'
+                                  ? '2 a 3 hs (o 1h 30min)'
+                                  : squad.minutes === 90
+                                  ? '1h 30min'
+                                  : `${squad.minutes} min`)
+                              }
                               onChange={(e) => {
                                 const updated = [...content.squads];
-                                updated[sIdx].minutes = Number(e.target.value);
+                                updated[sIdx] = {
+                                  ...updated[sIdx],
+                                  durationLabel: e.target.value,
+                                };
                                 updateSquads(updated);
                               }}
-                              className="w-16 bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2 py-1.5 text-xs text-slate-900 dark:text-white text-center"
+                              placeholder="Ej: 1h 30min"
+                              className="w-44 bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                             />
-                            <span>min/sesión</span>
                           </div>
                         </div>
 
@@ -3150,7 +3161,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                           value={squad.blurb}
                           onChange={(e) => {
                             const updated = [...content.squads];
-                            updated[sIdx].blurb = e.target.value;
+                            updated[sIdx] = { ...updated[sIdx], blurb: e.target.value };
                             updateSquads(updated);
                           }}
                           placeholder="Descripción formativa de la categoría..."
@@ -3167,9 +3178,10 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     const newSquad: SquadItem = {
                       id: `squad-${Date.now()}`,
                       name: 'Nueva Categoría',
-                      minutes: 60,
+                      minutes: 90,
+                      durationLabel: '1h 30min',
                       level: 'Formativo',
-                      blurb: 'Entrenamientos en Complejo Social Litoral.',
+                      blurb: 'Entrenamientos de 1 hora y media en nuestras sedes oficiales.',
                       metrics: [{ value: 'Mixto', label: 'enfoque' }]
                     };
                     updateSquads([...content.squads, newSquad]);

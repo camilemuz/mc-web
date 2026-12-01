@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useSiteContent } from '../utils/ContentContext';
+import { formatSquadDuration } from '../content';
 import { Spotlight } from './Spotlight';
 import { playUiClick } from '../utils/soundEffects';
 
@@ -11,7 +12,8 @@ export const SectionSquads: React.FC = () => {
   const activeSquad = SQUADS_DATA.find((s) => s.id === selectedId) || SQUADS_DATA[0] || {
     id: 'default',
     name: 'Categoría',
-    minutes: 60,
+    minutes: 90,
+    durationLabel: '1h 30min',
     level: 'Formativo',
     blurb: 'En formación.',
     metrics: []
@@ -78,8 +80,8 @@ export const SectionSquads: React.FC = () => {
                     </div>
 
                     <div className="relative z-10 flex items-center gap-4 sm:gap-6 text-xs font-mono">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-neutral-300 border border-slate-200 dark:border-white/5 tabular-nums">
-                        {squad.minutes} min
+                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-neutral-300 border border-slate-200 dark:border-white/5 tabular-nums whitespace-nowrap">
+                        {formatSquadDuration(squad)}
                       </span>
                       <span className="text-[#E6002B] font-semibold hidden sm:inline">
                         {squad.level}
@@ -121,8 +123,8 @@ export const SectionSquads: React.FC = () => {
                   <span className="uppercase tracking-widest text-[#E6002B] font-bold">
                     {activeSquad.level}
                   </span>
-                  <span className="text-slate-500 dark:text-neutral-400 tabular-nums">
-                    {activeSquad.minutes} min / sesión
+                  <span className="text-slate-500 dark:text-neutral-400 tabular-nums text-right">
+                    {formatSquadDuration(activeSquad)} / sesión
                   </span>
                 </div>
 

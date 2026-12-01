@@ -60,16 +60,28 @@ export interface SquadItem {
   id: string;
   name: string;
   minutes: number;
+  durationLabel?: string;
   level: string;
   blurb: string;
   metrics: { value: string; label: string }[];
+}
+
+export function formatSquadDuration(
+  squad: Pick<SquadItem, 'id' | 'minutes' | 'durationLabel'>
+): string {
+  const custom = squad.durationLabel?.trim();
+  if (custom) return custom;
+  if (squad.id === 'primer-plantel') return '2 a 3 hs (o 1h 30min)';
+  if (squad.minutes === 90) return '1h 30min';
+  return `${squad.minutes} min`;
 }
 
 export const SQUADS_DATA: SquadItem[] = [
   {
     id: 'sub7',
     name: 'Sub 7',
-    minutes: 45,
+    minutes: 90,
+    durationLabel: '1h 30min',
     level: 'Iniciación',
     blurb: 'Desarrollo psicomotriz, coordinación y primeros contactos divertidos con el balón.',
     metrics: [
@@ -80,7 +92,8 @@ export const SQUADS_DATA: SquadItem[] = [
   {
     id: 'sub9',
     name: 'Sub 9',
-    minutes: 50,
+    minutes: 90,
+    durationLabel: '1h 30min',
     level: 'Iniciación',
     blurb: 'Fundamentos técnicos básicos, pases cortos y entendimiento del espacio en la cancha.',
     metrics: [
@@ -91,7 +104,8 @@ export const SQUADS_DATA: SquadItem[] = [
   {
     id: 'sub11',
     name: 'Sub 11',
-    minutes: 60,
+    minutes: 90,
+    durationLabel: '1h 30min',
     level: 'Formativo',
     blurb: 'Introducción a los conceptos tácticos, posicionamiento y juego en equipo.',
     metrics: [
@@ -102,7 +116,8 @@ export const SQUADS_DATA: SquadItem[] = [
   {
     id: 'sub13',
     name: 'Sub 13',
-    minutes: 60,
+    minutes: 90,
+    durationLabel: '1h 30min',
     level: 'Formativo',
     blurb: 'Transiciones rápidas, toma de decisiones y aumento de la exigencia física.',
     metrics: [
@@ -113,7 +128,8 @@ export const SQUADS_DATA: SquadItem[] = [
   {
     id: 'sub15',
     name: 'Sub 15',
-    minutes: 75,
+    minutes: 90,
+    durationLabel: '1h 30min',
     level: 'Competitivo',
     blurb: 'Preparación para torneos, sistemas de juego estructurados y mentalidad competitiva.',
     metrics: [
@@ -125,6 +141,7 @@ export const SQUADS_DATA: SquadItem[] = [
     id: 'sub17',
     name: 'Sub 17',
     minutes: 90,
+    durationLabel: '1h 30min',
     level: 'Pre-Élite',
     blurb: 'Alta intensidad, perfeccionamiento táctico y fogueo para el salto a categorías mayores.',
     metrics: [
@@ -136,6 +153,7 @@ export const SQUADS_DATA: SquadItem[] = [
     id: 'sub19',
     name: 'Sub 19',
     minutes: 90,
+    durationLabel: '1h 30min',
     level: 'Proyección',
     blurb: 'Reserva directa del primer equipo. Exigencia profesional, análisis de video y rendimiento.',
     metrics: [
@@ -146,9 +164,10 @@ export const SQUADS_DATA: SquadItem[] = [
   {
     id: 'primer-plantel',
     name: 'Primer Plantel',
-    minutes: 90,
+    minutes: 150,
+    durationLabel: '2 a 3 hs (o 1h 30min)',
     level: 'Élite',
-    blurb: 'Selección oficial del club. Competición al más alto nivel en ligas regionales y BA Cup.',
+    blurb: 'Selección oficial del club. Competición al más alto nivel en ligas regionales y BA Cup, con sesiones de 2 a 3 horas (y a veces 1 hora y media).',
     metrics: [
       { value: 'Absoluta', label: 'categoría' },
       { value: 'Pro', label: 'nivel' },
