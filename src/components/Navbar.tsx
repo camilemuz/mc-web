@@ -13,10 +13,11 @@ interface NavbarProps {
 
 const NAV_LINKS = [
   { label: 'Quiénes Somos', href: '#quienes-somos', id: 'quienes-somos' },
+  { label: 'Partidos', href: '#proximos-partidos', id: 'proximos-partidos' },
   { label: 'Plantel', href: '#plantilla', id: 'plantilla' },
   { label: 'Escuela MC', href: '#escuela', id: 'escuela' },
-  { label: 'Match Center', href: '#match-center', id: 'match-center' },
   { label: 'Tienda 3D', href: '#tienda', id: 'tienda' },
+  { label: 'Noticias', href: '#noticias', id: 'noticias' },
   { label: 'Contacto', href: '#contacto', id: 'contacto' },
 ];
 

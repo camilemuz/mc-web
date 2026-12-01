@@ -18,9 +18,10 @@ import {
   AcademyLead,
   ClubAlert,
   ClubAlertCategory,
+  StoreOrder,
+  StoreOrderStatus,
 } from './types';
 import { Navbar } from './components/Navbar';
-import { HeroSection } from './components/HeroSection';
 import { HeroFigmaStage } from './components/HeroFigmaStage';
 import { SectionAboutUs } from './components/SectionAboutUs';
 import { SectionSquads } from './components/SectionSquads';
@@ -32,21 +33,34 @@ import { SiteFooter } from './components/SiteFooter';
 import { VelocityMarquee } from './components/VelocityMarquee';
 import { ScrollProgress } from './components/ScrollProgress';
 import { SmoothScroll } from './components/SmoothScroll';
-import { MatchCenterSection } from './components/MatchCenterSection';
-import { PlayersRosterSection } from './components/PlayersRosterSection';
-import { StoreSection } from './components/StoreSection';
-import { AcademySection } from './components/AcademySection';
-import { CalendarSection } from './components/CalendarSection';
-import { FanZoneSection } from './components/FanZoneSection';
-import { NewsSection } from './components/NewsSection';
-import { ContactDirectSection } from './components/ContactDirectSection';
+import { UpcomingFixturesSection } from './components/UpcomingFixturesSection';
+import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { PushNotificationBell, LiveAlertToast } from './components/PushNotificationCenter';
+
+const MatchCenterSection = lazy(() =>
+  import('./components/MatchCenterSection').then((m) => ({ default: m.MatchCenterSection }))
+);
+const PlayersRosterSection = lazy(() =>
+  import('./components/PlayersRosterSection').then((m) => ({ default: m.PlayersRosterSection }))
+);
+const StoreSection = lazy(() =>
+  import('./components/StoreSection').then((m) => ({ default: m.StoreSection }))
+);
+const FanZoneSection = lazy(() =>
+  import('./components/FanZoneSection').then((m) => ({ default: m.FanZoneSection }))
+);
+const NewsSection = lazy(() =>
+  import('./components/NewsSection').then((m) => ({ default: m.NewsSection }))
+);
+const ContactDirectSection = lazy(() =>
+  import('./components/ContactDirectSection').then((m) => ({ default: m.ContactDirectSection }))
+);
 const AdminCMSModal = lazy(() =>
   import('./components/AdminCMSModal').then((m) => ({ default: m.AdminCMSModal }))
 );
 import { PRODUCTS_DATA, CURRENT_LIVE_MATCH, NEWS_DATA, PLAYERS_DATA } from './data/mockData';
-import { useSiteContent, SyncStatus } from './utils/ContentContext';
+import { useSiteContent, SyncStatus, getClubShieldUrl } from './utils/ContentContext';
 import { useAuth } from './utils/AuthContext';
 import {
   formatAlertTimestamp,
@@ -99,6 +113,14 @@ export const VALID_LEAD_STATUSES: AcademyLead['status'][] = [
   'Contactado',
   'Prueba Asignada',
   'Inscrito',
+];
+
+export const VALID_ORDER_STATUSES: StoreOrderStatus[] = [
+  'Pendiente',
+  'Pagado',
+  'En Preparación',
+  'Entregado',
+  'Cancelado',
 ];
 
 export function sanitizeProductPayload(p: Product) {
@@ -254,6 +276,42 @@ export function sanitizeLeadPayload(newLead: AcademyLead, fallbackBranch = 'Sede
   };
 }
 
+export function sanitizeStoreOrderPayload(order: StoreOrder) {
+  const safeId = sanitizeId(order.id || `ord-${Date.now()}`, 'ord');
+  const rawOrderNo = String(order.orderNumber || `MC-${Date.now().toString().slice(-6)}`).trim().slice(0, 40);
+  const rawName = String(order.customerName || '').trim().slice(0, 120);
+  const rawPhone = String(order.customerPhone || '').trim().slice(0, 40);
+  const rawEmail = String(order.customerEmail || '').trim().slice(0, 160);
+  const rawAddress = String(order.customerAddress || '').trim().slice(0, 240);
+  const rawItems = String(order.itemsSummary || '').trim().slice(0, 2500);
+  const method =
+    order.paymentMethod === 'card' || order.paymentMethod === 'tigo' ? order.paymentMethod : 'qr';
+  const subtotal = Math.max(0, Math.min(500000, Number(order.subtotal) || 0));
+  const shipping = Math.max(0, Math.min(10000, Number(order.shipping) || 0));
+  const total = Math.max(0, Math.min(510000, Number(order.total) || subtotal + shipping));
+
+  return {
+    id: safeId,
+    docData: {
+      id: safeId,
+      orderNumber: rawOrderNo.length >= 3 ? rawOrderNo : `MC-${rawOrderNo || '001'}`,
+      customerName: rawName.length >= 2 ? rawName : `${rawName || 'Cliente'} MC`,
+      customerPhone: rawPhone.length >= 6 ? rawPhone : (rawPhone || '000000').padEnd(6, '0'),
+      customerEmail: rawEmail,
+      customerAddress: rawAddress.length >= 2 ? rawAddress : 'Bolivia (Por confirmar)',
+      paymentMethod: method,
+      itemsSummary: rawItems.length >= 2 ? rawItems : 'Pedido Tienda Oficial MC',
+      itemsCount: Math.max(1, Math.min(500, Math.round(Number(order.itemsCount) || 1))),
+      subtotal,
+      shipping,
+      total,
+      status: 'Pendiente' as const,
+      createdAtLabel: String(order.createdAtLabel || 'Hoy').slice(0, 64),
+      createdAt: serverTimestamp(),
+    },
+  };
+}
+
 export default function App() {
   const { content, updateClubAlerts } = useSiteContent();
   const { isAdmin, authReady, signOutAdmin } = useAuth();
@@ -272,6 +330,9 @@ export default function App() {
 
   // Academy Leads State (PII-isolated: synced ONLY when verified Admin is logged in)
   const [leads, setLeads] = useState<AcademyLead[]>([]);
+
+  // Store Orders State (PII-isolated: synced ONLY when verified Admin is logged in)
+  const [orders, setOrders] = useState<StoreOrder[]>([]);
 
   // Club Push Alerts (real-time synced with Firestore via site_config/content)
   const alerts = React.useMemo<ClubAlert[]>(() => {
@@ -475,6 +536,15 @@ export default function App() {
     });
   }, []);
 
+  // Dynamic browser favicon & title synced to CMS shield & club name
+  useEffect(() => {
+    const shieldUrl = getClubShieldUrl(content.clubInfo);
+    const icons = document.querySelectorAll<HTMLLinkElement>("link[rel='icon'], link[rel='apple-touch-icon']");
+    icons.forEach((link) => {
+      if (link.href !== shieldUrl) link.href = shieldUrl;
+    });
+  }, [content.clubInfo]);
+
   // 5. Real-time Firestore listener: Academy Leads (ADMIN ONLY — PII strictly protected)
   useEffect(() => {
     if (!authReady || !isAdmin) {
@@ -504,6 +574,49 @@ export default function App() {
       },
       (error) => {
         handleFirestoreError(error, OperationType.LIST, 'leads', false);
+      }
+    );
+  }, [authReady, isAdmin]);
+
+  // 6. Real-time Firestore listener: Store Orders (ADMIN ONLY — PII strictly protected)
+  useEffect(() => {
+    if (!authReady || !isAdmin) {
+      setOrders([]);
+      return;
+    }
+    const colRef = collection(db, 'orders');
+    return onSnapshot(
+      colRef,
+      (snapshot) => {
+        const remoteOrders: StoreOrder[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          const rawStatus = String(data.status || 'Pendiente') as StoreOrderStatus;
+          const safeStatus = VALID_ORDER_STATUSES.includes(rawStatus) ? rawStatus : 'Pendiente';
+          const method =
+            data.paymentMethod === 'card' || data.paymentMethod === 'tigo'
+              ? data.paymentMethod
+              : 'qr';
+          return {
+            id: d.id,
+            orderNumber: String(data.orderNumber || d.id),
+            customerName: String(data.customerName || ''),
+            customerPhone: String(data.customerPhone || ''),
+            customerEmail: String(data.customerEmail || ''),
+            customerAddress: String(data.customerAddress || ''),
+            paymentMethod: method,
+            itemsSummary: String(data.itemsSummary || ''),
+            itemsCount: Number(data.itemsCount) || 1,
+            subtotal: Number(data.subtotal) || 0,
+            shipping: Number(data.shipping) || 0,
+            total: Number(data.total) || 0,
+            status: safeStatus,
+            createdAtLabel: String(data.createdAtLabel || 'Reciente'),
+          };
+        });
+        setOrders(remoteOrders);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'orders', false);
       }
     );
   }, [authReady, isAdmin]);
@@ -778,6 +891,55 @@ export default function App() {
     [content.branches, content.clubInfo.complexName]
   );
 
+  // Firestore Write: Public visitor creates Store Order + Admin updates/deletes Order
+  const handleCreateOrder = useCallback(async (newOrder: StoreOrder) => {
+    const { id: safeId, docData } = sanitizeStoreOrderPayload(newOrder);
+    try {
+      await setDoc(doc(db, 'orders', safeId), docData);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `orders/${safeId}`, false);
+    }
+  }, []);
+
+  const handleUpdateOrderStatus = useCallback(
+    async (orderId: string, status: StoreOrderStatus) => {
+      const safeStatus = VALID_ORDER_STATUSES.includes(status) ? status : 'Pendiente';
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: safeStatus } : o)));
+      if (!auth.currentUser) return;
+      const safeId = sanitizeId(orderId, 'ord');
+      setCloudSyncState('saving');
+      setCloudSyncError(null);
+      try {
+        await updateDoc(doc(db, 'orders', safeId), {
+          status: safeStatus,
+          updatedAt: serverTimestamp(),
+        });
+        setCloudSyncState('saved');
+      } catch (error) {
+        setCloudSyncState('error');
+        setCloudSyncError(error instanceof Error ? error.message : 'Error al actualizar pedido');
+        handleFirestoreError(error, OperationType.UPDATE, `orders/${safeId}`, false);
+      }
+    },
+    []
+  );
+
+  const handleDeleteOrder = useCallback(async (orderId: string) => {
+    setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    if (!auth.currentUser) return;
+    const safeId = sanitizeId(orderId, 'ord');
+    setCloudSyncState('saving');
+    setCloudSyncError(null);
+    try {
+      await deleteDoc(doc(db, 'orders', safeId));
+      setCloudSyncState('saved');
+    } catch (error) {
+      setCloudSyncState('error');
+      setCloudSyncError(error instanceof Error ? error.message : 'Error al eliminar pedido');
+      handleFirestoreError(error, OperationType.DELETE, `orders/${safeId}`, false);
+    }
+  }, []);
+
   // Immutable Cart Handlers
   const handleAddToCart = (
     product: Product,
@@ -861,6 +1023,9 @@ export default function App() {
           leads={leads}
           onUpdateLeadStatus={handleUpdateLeadStatus}
           onDeleteLead={handleDeleteLead}
+          orders={orders}
+          onUpdateOrderStatus={handleUpdateOrderStatus}
+          onDeleteOrder={handleDeleteOrder}
           alerts={alerts}
           onPublishAlert={handlePublishAlert}
           onDeleteAlert={handleDeleteAlert}
@@ -886,42 +1051,43 @@ export default function App() {
       <LiveAlertToast alert={activeToastAlert} onDismiss={() => setActiveToastAlert(null)} />
 
       <main className="relative z-10">
+        {/* 1. Portada 3D Oficial sincronizada con la plantilla real */}
         <HeroFigmaStage
+          players={players}
           onOpenStore={() => {
             const el = document.getElementById('tienda');
             el?.scrollIntoView({ behavior: 'smooth' });
           }}
         />
 
-        <SectionAboutUs />
-        <SectionSquads />
-        <VelocityMarquee words={[...content.domains]} baseVelocity={-0.28} />
-        <SectionMethod />
-        <SectionStaff />
-        <VelocityMarquee words={[...content.claims]} baseVelocity={0.28} />
-        <SectionMemberships />
-        <SectionFaq />
+        {/* 2. Próximos Partidos de Todas las Categorías (Sub-7 a Primer Plantel) + Cuenta Regresiva Real */}
+        <UpcomingFixturesSection />
 
-        <div className="border-t border-slate-200 dark:border-white/10 pt-16">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8 text-center">
-            <span className="text-xs font-mono uppercase tracking-widest text-[#E6002B] font-bold inline-block mb-2">
-              Ecosistema Digital Club MC
-            </span>
-            <h3 className="text-2xl sm:text-4xl font-extrabold font-display text-slate-900 dark:text-white">
-              PARTIDOS EN VIVO, PLANTILLA Y TIENDA 3D
-            </h3>
-          </div>
-
-          <HeroSection
-            onOpenStore={() => {
-              const el = document.getElementById('tienda');
-              el?.scrollIntoView({ behavior: 'smooth' });
-            }}
-          />
-
+        {/* 3. Match Center en Vivo (Pizarra Táctica & Minuto a Minuto) */}
+        <Suspense fallback={<div className="py-16 text-center text-xs font-mono text-slate-400">Cargando Match Center...</div>}>
           <MatchCenterSection match={liveMatch} />
-          <PlayersRosterSection players={players} />
+        </Suspense>
 
+        <VelocityMarquee words={[...content.domains]} baseVelocity={-0.28} />
+
+        {/* 4. Identidad Institucional & Metodología */}
+        <SectionAboutUs />
+        <SectionMethod />
+
+        {/* 5. Plantel Oficial, Categorías & Cuerpo Técnico */}
+        <Suspense fallback={<div className="py-16 text-center text-xs font-mono text-slate-400">Cargando Plantel Oficial...</div>}>
+          <PlayersRosterSection players={players} />
+        </Suspense>
+        <SectionSquads />
+        <SectionStaff />
+
+        <VelocityMarquee words={[...content.claims]} baseVelocity={0.28} />
+
+        {/* 6. Escuela MC, Sedes, Mensualidad Única & Reserva Directa */}
+        <SectionMemberships onNewLead={handleNewLead} />
+
+        {/* 7. Tienda Oficial 3D + Pago QR Simple Bolivia */}
+        <Suspense fallback={<div className="py-16 text-center text-xs font-mono text-slate-400">Cargando Tienda Oficial 3D...</div>}>
           <StoreSection
             products={products}
             cart={cart}
@@ -931,15 +1097,26 @@ export default function App() {
             onClearCart={handleClearCart}
             isCartOpen={isCartOpen}
             setIsCartOpen={setIsCartOpen}
+            onCreateOrder={handleCreateOrder}
           />
+        </Suspense>
 
-          <AcademySection onNewLead={handleNewLead} />
-          <CalendarSection />
-          <FanZoneSection />
+        {/* 8. Noticias Oficiales, Zona Fan (con Arcade) & Preguntas Frecuentes */}
+        <Suspense fallback={<div className="py-16 text-center text-xs font-mono text-slate-400">Cargando Noticias...</div>}>
           <NewsSection news={news} />
+        </Suspense>
+        <Suspense fallback={<div className="py-16 text-center text-xs font-mono text-slate-400">Cargando Zona Fan...</div>}>
+          <FanZoneSection />
+        </Suspense>
+        <SectionFaq />
+
+        {/* 9. Contacto Directo & Mapas por Sucursal */}
+        <Suspense fallback={<div className="py-16 text-center text-xs font-mono text-slate-400">Cargando Sedes y Contacto...</div>}>
           <ContactDirectSection onNewLead={handleNewLead} />
-        </div>
+        </Suspense>
       </main>
+
+      <FloatingWhatsAppButton />
 
       <SiteFooter />
 

@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { createPortal } from 'react-dom';
-import { Product, CartItem } from '../types';
+import { Product, CartItem, StoreOrder } from '../types';
 import { PRODUCTS_DATA } from '../data/mockData';
-import { JerseyCustomizer3D } from './JerseyCustomizer3D';
+const JerseyCustomizer3D = lazy(() =>
+  import('./JerseyCustomizer3D').then((m) => ({ default: m.JerseyCustomizer3D }))
+);
 import { playUiClick, playGoalCheer } from '../utils/soundEffects';
 import { useSiteContent } from '../utils/ContentContext';
 import confetti from 'canvas-confetti';
@@ -35,6 +37,7 @@ interface StoreSectionProps {
   onClearCart: () => void;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
+  onCreateOrder?: (order: StoreOrder) => void;
 }
 
 interface CompletedOrderSnapshot {
@@ -108,7 +111,8 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
   onRemoveFromCart,
   onClearCart,
   isCartOpen,
-  setIsCartOpen
+  setIsCartOpen,
+  onCreateOrder,
 }) => {
   const { content } = useSiteContent();
   const whatsappDisplay = content.clubInfo.whatsapp || '+591 76543210';
@@ -215,12 +219,12 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
     const methodSnapshot = paymentMethod;
     const nameSnapshot = cardHolder.trim();
     const phoneSnapshot = customerPhone.trim();
+    const emailSnapshot = customerEmail.trim();
     const addressSnapshot = customerAddress.trim();
 
     setTimeout(() => {
       const generatedOrder = `MC-${Math.floor(100000 + Math.random() * 900000)}`;
-      setOrderNumber(generatedOrder);
-      setCompletedOrder({
+      const completedSnap: CompletedOrderSnapshot = {
         orderNumber: generatedOrder,
         items: itemsSnapshot,
         subtotal: subtotalSnapshot,
@@ -230,9 +234,63 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
         customerName: nameSnapshot,
         customerPhone: phoneSnapshot,
         customerAddress: addressSnapshot,
-      });
+      };
+      setOrderNumber(generatedOrder);
+      setCompletedOrder(completedSnap);
       setCheckoutStep('success');
       playGoalCheer();
+
+      if (onCreateOrder) {
+        const itemsSummary = itemsSnapshot
+          .map((i) => {
+            const customTag =
+              i.customName || typeof i.customNumber === 'number'
+                ? ` [${i.customName || 'S/N'}${typeof i.customNumber === 'number' ? ` #${i.customNumber}` : ''}]`
+                : '';
+            return `${i.quantity}x ${i.product.name} (${i.selectedSize})${customTag} - Bs.${i.product.price * i.quantity}`;
+          })
+          .join(' | ');
+        const totalQty = itemsSnapshot.reduce((acc, it) => acc + it.quantity, 0);
+        onCreateOrder({
+          id: `ord-${Date.now()}`,
+          orderNumber: generatedOrder,
+          customerName: nameSnapshot,
+          customerPhone: phoneSnapshot,
+          customerEmail: emailSnapshot,
+          customerAddress: addressSnapshot,
+          paymentMethod: methodSnapshot,
+          itemsSummary: itemsSummary || 'Pedido en Tienda Oficial MC',
+          itemsCount: Math.max(1, totalQty),
+          subtotal: subtotalSnapshot,
+          shipping: shippingSnapshot,
+          total: totalSnapshot,
+          status: 'Pendiente',
+          createdAtLabel: new Date().toLocaleDateString('es-BO', {
+            day: '2-digit',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+        });
+      }
+
+      try {
+        const waUrl = buildStoreOrderWhatsAppUrl({
+          whatsappClean,
+          orderCode: generatedOrder,
+          customerName: nameSnapshot,
+          customerPhone: phoneSnapshot,
+          customerAddress: addressSnapshot,
+          paymentMethod: methodSnapshot,
+          items: itemsSnapshot,
+          subtotal: subtotalSnapshot,
+          shipping: shippingSnapshot,
+          total: totalSnapshot,
+        });
+        window.open(waUrl, '_blank', 'noopener,noreferrer');
+      } catch {
+        // Fallback button available on confirmation card
+      }
 
       try {
         confetti({
@@ -339,10 +397,18 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
 
       {/* FEATURED: 3D JERSEY CUSTOMIZER SHOWCASE */}
       <div className="mb-14">
-        <JerseyCustomizer3D
-          product={productList.find((p) => p.customizable) || productList[0] || PRODUCTS_DATA[0]}
-          onAddToCart={onAddToCart}
-        />
+        <Suspense
+          fallback={
+            <div className="w-full h-[380px] rounded-2xl bg-white dark:bg-[#0C0C0E] border border-slate-200 dark:border-neutral-800 flex items-center justify-center text-xs font-mono text-slate-500 dark:text-neutral-400">
+              Cargando Estudio 3D de Camisetas...
+            </div>
+          }
+        >
+          <JerseyCustomizer3D
+            product={productList.find((p) => p.customizable) || productList[0] || PRODUCTS_DATA[0]}
+            onAddToCart={onAddToCart}
+          />
+        </Suspense>
       </div>
 
       {/* Catalog Grid */}
@@ -1018,26 +1084,37 @@ export const StoreSection: React.FC<StoreSectionProps> = ({
 
                 {/* QR Simple visual if QR is selected */}
                 {paymentMethod === 'qr' && (
-                  <div className="p-4 bg-slate-50 dark:bg-neutral-950 rounded-xl border border-slate-200 dark:border-neutral-800 flex items-center gap-4">
-                    <div className="w-20 h-20 bg-white p-1 rounded-lg border border-slate-200 dark:border-transparent flex items-center justify-center shrink-0">
-                      <svg viewBox="0 0 100 100" className="w-full h-full">
-                        <rect x="10" y="10" width="30" height="30" fill="#000" />
-                        <rect x="15" y="15" width="20" height="20" fill="#fff" />
-                        <rect x="20" y="20" width="10" height="10" fill="#000" />
-                        <rect x="60" y="10" width="30" height="30" fill="#000" />
-                        <rect x="65" y="15" width="20" height="20" fill="#fff" />
-                        <rect x="70" y="20" width="10" height="10" fill="#000" />
-                        <rect x="10" y="60" width="30" height="30" fill="#000" />
-                        <rect x="15" y="65" width="20" height="20" fill="#fff" />
-                        <rect x="20" y="70" width="10" height="10" fill="#000" />
-                        <rect x="50" y="50" width="15" height="15" fill="#E6002B" />
-                        <rect x="70" y="70" width="20" height="20" fill="#000" />
-                      </svg>
+                  <div className="p-4 bg-slate-50 dark:bg-neutral-950 rounded-xl border border-slate-200 dark:border-neutral-800 flex flex-col sm:flex-row items-center gap-4">
+                    <div className="w-32 h-32 bg-white p-2 rounded-xl border border-slate-200 dark:border-neutral-700 flex items-center justify-center shrink-0 shadow-xs">
+                      {content.clubInfo.qrPaymentUrl ? (
+                        <img
+                          src={content.clubInfo.qrPaymentUrl}
+                          alt="QR Simple Oficial Club MC Bolivia"
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <svg viewBox="0 0 100 100" className="w-full h-full">
+                          <rect x="10" y="10" width="30" height="30" fill="#000" />
+                          <rect x="15" y="15" width="20" height="20" fill="#fff" />
+                          <rect x="20" y="20" width="10" height="10" fill="#000" />
+                          <rect x="60" y="10" width="30" height="30" fill="#000" />
+                          <rect x="65" y="15" width="20" height="20" fill="#fff" />
+                          <rect x="70" y="20" width="10" height="10" fill="#000" />
+                          <rect x="10" y="60" width="30" height="30" fill="#000" />
+                          <rect x="15" y="65" width="20" height="20" fill="#fff" />
+                          <rect x="20" y="70" width="10" height="10" fill="#000" />
+                          <rect x="50" y="50" width="15" height="15" fill="#E6002B" />
+                          <rect x="70" y="70" width="20" height="20" fill="#000" />
+                        </svg>
+                      )}
                     </div>
-                    <div className="text-xs">
-                      <span className="font-bold text-slate-900 dark:text-white block">Código QR Simple Bolivia</span>
+                    <div className="text-xs text-center sm:text-left">
+                      <span className="font-bold text-slate-900 dark:text-white block">
+                        {content.clubInfo.qrAccountHolder || 'Código QR Simple Bolivia · Club MC'}
+                      </span>
                       <span className="text-slate-600 dark:text-neutral-400 leading-relaxed block mt-0.5">
-                        Escanea desde Banco Unión, BCP, BNB, Banco FIE, Banco Mercantil o tu app bancaria boliviana favorita.
+                        {content.clubInfo.qrBankNote ||
+                          'Escanea desde Banco Unión, BCP, BNB, Banco FIE, Banco Mercantil o cualquier app bancaria boliviana y adjunta tu comprobante en el WhatsApp que se abrirá al confirmar.'}
                       </span>
                     </div>
                   </div>

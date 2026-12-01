@@ -5,9 +5,11 @@ import { useSiteContent, getClubShieldUrl } from '../utils/ContentContext';
 import { parseHeroVideoSource } from '../utils/videoUrl';
 import { playUiClick, playGoalCheer, playWhoosh } from '../utils/soundEffects';
 import { Shield, ChevronLeft, ChevronRight, Zap, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { Player } from '../types';
 
 interface HeroFigmaStageProps {
   onOpenStore?: () => void;
+  players?: Player[];
 }
 
 interface StarPlayer {
@@ -86,7 +88,14 @@ const STAR_PLAYERS: StarPlayer[] = [
   }
 ];
 
-export const HeroFigmaStage: React.FC<HeroFigmaStageProps> = ({ onOpenStore }) => {
+const DEFAULT_UNSPLASH_IDS = new Set([
+  '1508098682722-e99c43a406b2',
+  '1579952363873-27f3bade9f55',
+  '1517466787929-bc90951d0974',
+  '1543351611-58f69d7c1781',
+]);
+
+export const HeroFigmaStage: React.FC<HeroFigmaStageProps> = ({ onOpenStore, players = [] }) => {
   const { content } = useSiteContent();
   const HERO = content.hero;
   const shieldSrc = getClubShieldUrl(content.clubInfo);
@@ -108,8 +117,38 @@ export const HeroFigmaStage: React.FC<HeroFigmaStageProps> = ({ onOpenStore }) =
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const heroRef = useRef<HTMLElement>(null);
-  const heroPlayers = content.heroPlayers && content.heroPlayers.length > 0 ? content.heroPlayers : STAR_PLAYERS;
-  const activePlayer = heroPlayers[currentPlayerIdx] || heroPlayers[0] || STAR_PLAYERS[0];
+
+  // Use custom CMS heroPlayers if edited; otherwise auto-sync from real Firestore roster players with photos
+  const cmsHeroPlayers = content.heroPlayers || [];
+  const isUnmodifiedDefaultHero =
+    cmsHeroPlayers.length === 4 &&
+    cmsHeroPlayers.every((hp) =>
+      Array.from(DEFAULT_UNSPLASH_IDS).some((uid) => (hp.image || '').includes(uid))
+    );
+
+  const realRosterHeroPlayers = players
+    .filter((p) => p.category !== 'staff' && Boolean(p.image && p.image.trim().length > 0))
+    .slice(0, 6)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      nickname: p.nickname || p.position,
+      number: p.number,
+      position: p.position,
+      category: p.category === 'primer-plantel' ? 'Primer Plantel' : 'Cantera MC',
+      role: p.position,
+      image: p.image as string,
+    }));
+
+  const heroPlayers =
+    !isUnmodifiedDefaultHero && cmsHeroPlayers.length > 0
+      ? cmsHeroPlayers
+      : realRosterHeroPlayers.length > 0
+      ? realRosterHeroPlayers
+      : cmsHeroPlayers.length > 0
+      ? cmsHeroPlayers
+      : STAR_PLAYERS;
+  const activePlayer = heroPlayers[currentPlayerIdx % heroPlayers.length] || heroPlayers[0] || STAR_PLAYERS[0];
 
   useEffect(() => {
     setMounted(true);

@@ -3,7 +3,8 @@ import { MVP_POLL_DATA } from '../data/mockData';
 import { playUiClick, playGoalCheer } from '../utils/soundEffects';
 import { useSiteContent } from '../utils/ContentContext';
 import confetti from 'canvas-confetti';
-import { Vote, Award, Shield, User, Download, Check, Sparkles, CreditCard } from 'lucide-react';
+import { Vote, Award, Shield, User, Download, Check, Sparkles, CreditCard, Gamepad2 } from 'lucide-react';
+import { SoccerMiniGames } from './SoccerMiniGames';
 
 export const FanZoneSection: React.FC = () => {
   const { content } = useSiteContent();
@@ -394,6 +395,25 @@ export const FanZoneSection: React.FC = () => {
             )}
           </button>
         </div>
+      </div>
+
+      {/* Interactive Club Mini-Games Arcade inside Fan Zone */}
+      <div className="mt-10 bg-white dark:bg-[#0A0A0C] border border-slate-200 dark:border-neutral-800 rounded-2xl p-6 sm:p-8 shadow-md dark:shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#E6002B] uppercase tracking-wider mb-1">
+              <Gamepad2 className="w-4 h-4" />
+              <span>Arcade Interactivo Rojinegro</span>
+            </div>
+            <h3 className="text-xl sm:text-2xl font-bold font-display text-slate-900 dark:text-white">
+              DESAFÍO DE PENALES & DOMINIO DE BALÓN MC
+            </h3>
+          </div>
+          <span className="text-xs text-slate-500 dark:text-neutral-400">
+            Pon a prueba tus reflejos directamente desde tu celular o PC
+          </span>
+        </div>
+        <SoccerMiniGames />
       </div>
     </section>
   );

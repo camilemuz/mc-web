@@ -170,6 +170,25 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidStoreOrder(data, orderId) {
+      return data.keys().hasAll(['id', 'orderNumber', 'customerName', 'customerPhone', 'customerEmail', 'customerAddress', 'paymentMethod', 'itemsSummary', 'itemsCount', 'subtotal', 'shipping', 'total', 'status', 'createdAtLabel', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orderNumber', 'customerName', 'customerPhone', 'customerEmail', 'customerAddress', 'paymentMethod', 'itemsSummary', 'itemsCount', 'subtotal', 'shipping', 'total', 'status', 'createdAtLabel', 'createdAt', 'updatedAt'])
+        && data.id is string && data.id == orderId && isValidId(data.id)
+        && data.orderNumber is string && data.orderNumber.size() >= 3 && data.orderNumber.size() <= 40
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 40
+        && data.customerEmail is string && data.customerEmail.size() <= 160
+        && data.customerAddress is string && data.customerAddress.size() >= 2 && data.customerAddress.size() <= 240
+        && data.paymentMethod is string && data.paymentMethod in ['qr', 'card', 'tigo']
+        && data.itemsSummary is string && data.itemsSummary.size() >= 2 && data.itemsSummary.size() <= 2500
+        && data.itemsCount is number && data.itemsCount >= 1 && data.itemsCount <= 500
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 500000
+        && data.shipping is number && data.shipping >= 0 && data.shipping <= 10000
+        && data.total is number && data.total >= 0 && data.total <= 510000
+        && data.status is string && data.status in ['Pendiente', 'Pagado', 'En Preparación', 'Entregado', 'Cancelado']
+        && data.createdAtLabel is string && data.createdAtLabel.size() <= 64;
+    }
+
     // =========================================================
     // 1. SITE CONFIGURATION (Public Read, Verified Admin Write)
     // =========================================================
@@ -331,6 +350,28 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['token', 'mode', 'topics', 'platform', 'updatedAt']);
       allow delete: if isValidSubscriptionId(subId)
         && (isAdmin() || subId.size() >= 24);
+    }
+
+    // =========================================================
+    // 9. STORE ORDERS (PII STRICTLY ISOLATED TO VERIFIED ADMINS)
+    // =========================================================
+    match /orders/{orderId} {
+      allow get: if isVerifiedUser() && isValidId(orderId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(orderId)
+        && isValidStoreOrder(incoming(), orderId)
+        && incoming().status == 'Pendiente'
+        && incoming().createdAt == request.time
+        && !('updatedAt' in incoming());
+      allow update: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidStoreOrder(incoming(), orderId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(orderId) && isAdmin();
     }
   }
 }

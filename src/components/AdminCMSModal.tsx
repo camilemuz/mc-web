@@ -8,7 +8,21 @@ import {
   deleteDoc,
   serverTimestamp,
 } from 'firebase/firestore';
-import { Match, Product, Player, NewsArticle, AcademyLead, MatchEvent, ClubEvent, ClubAlert, ClubAlertCategory } from '../types';
+import {
+  Match,
+  Product,
+  Player,
+  NewsArticle,
+  AcademyLead,
+  MatchEvent,
+  ClubEvent,
+  ClubAlert,
+  ClubAlertCategory,
+  CategoryFixture,
+  FixtureCategory,
+  StoreOrder,
+  StoreOrderStatus,
+} from '../types';
 import { AdminPushAlertsTab } from './AdminPushAlertsTab';
 import { playUiClick, playGoalCheer } from '../utils/soundEffects';
 import {
@@ -24,6 +38,7 @@ import {
   ClubBranch,
   SyncStatus,
   DEFAULT_SHIELD_URL,
+  FIXTURE_CATEGORIES,
   getClubShieldUrl,
 } from '../utils/ContentContext';
 import { ASSETS as DEFAULT_ASSETS } from '../content';
@@ -80,7 +95,9 @@ import {
   Bell,
   LayoutDashboard,
   Loader2,
-  Video
+  Video,
+  Package,
+  QrCode
 } from 'lucide-react';
 
 interface AdminCMSModalProps {
@@ -98,6 +115,9 @@ interface AdminCMSModalProps {
   leads: AcademyLead[];
   onUpdateLeadStatus: (leadId: string, status: AcademyLead['status']) => void;
   onDeleteLead?: (leadId: string) => void;
+  orders?: StoreOrder[];
+  onUpdateOrderStatus?: (orderId: string, status: StoreOrderStatus) => void;
+  onDeleteOrder?: (orderId: string) => void;
   alerts?: ClubAlert[];
   onPublishAlert?: (payload: {
     title: string;
@@ -123,6 +143,7 @@ type CMSTab =
   | 'location'
   | 'calendar'
   | 'store'
+  | 'orders'
   | 'players'
   | 'news'
   | 'alerts'
@@ -155,6 +176,9 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   leads,
   onUpdateLeadStatus,
   onDeleteLead,
+  orders = [],
+  onUpdateOrderStatus,
+  onDeleteOrder,
   alerts = [],
   onPublishAlert,
   onDeleteAlert,
@@ -178,6 +202,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     updateClubInfo,
     updateBranches,
     updateEvents,
+    updateFixtures,
     resetAllContent,
     exportContentJson,
     importContentJson
@@ -332,6 +357,24 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   );
   const [newEventDesc, setNewEventDesc] = useState('');
   const [newEventRegOpen, setNewEventRegOpen] = useState(true);
+
+  // Upcoming Fixtures (Próximos Partidos por Categoría) Form State
+  const [isAddingFixture, setIsAddingFixture] = useState(false);
+  const [fixtureCategoryFilter, setFixtureCategoryFilter] = useState<string>('Todas');
+  const [newFixtureCategory, setNewFixtureCategory] = useState<FixtureCategory>('Primer Plantel');
+  const [newFixtureOpponent, setNewFixtureOpponent] = useState('');
+  const [newFixtureCompetition, setNewFixtureCompetition] = useState('Torneo Asociación La Paz');
+  const [newFixtureDateISO, setNewFixtureDateISO] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 4);
+    return d.toISOString().slice(0, 10);
+  });
+  const [newFixtureTime, setNewFixtureTime] = useState('15:00');
+  const [newFixtureCallup, setNewFixtureCallup] = useState('14:15');
+  const [newFixtureVenue, setNewFixtureVenue] = useState(
+    content.branches?.[0]?.name || 'Sede Alto Obrajes'
+  );
+  const [newFixtureIsHome, setNewFixtureIsHome] = useState(true);
 
   // Branches (Sucursales) Form State — accessible to BOTH Admin & Marketing
   const [isAddingBranch, setIsAddingBranch] = useState(false);
@@ -743,6 +786,80 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     triggerSaveNotification('Evento eliminado de la agenda');
   };
 
+  // Fixture (Próximos Partidos por Categoría) Handlers
+  const handleAddFixture = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFixtureOpponent.trim()) return;
+    playUiClick();
+    const created: CategoryFixture = {
+      id: `fix-${Date.now()}`,
+      category: newFixtureCategory,
+      opponent: newFixtureOpponent.trim(),
+      competition: newFixtureCompetition.trim() || 'Torneo Oficial',
+      dateISO: newFixtureDateISO || new Date().toISOString().slice(0, 10),
+      time: newFixtureTime.trim() || '15:00',
+      callupTime: newFixtureCallup.trim() || undefined,
+      venue: newFixtureVenue.trim() || 'Sede Alto Obrajes',
+      isHome: newFixtureIsHome,
+      status: 'Programado',
+    };
+    updateFixtures([...(content.fixtures || []), created]);
+    setNewFixtureOpponent('');
+    setIsAddingFixture(false);
+    triggerSaveNotification(`¡Partido de ${newFixtureCategory} publicado en la agenda!`);
+  };
+
+  const handleDeleteFixture = (id: string) => {
+    playUiClick();
+    const target = (content.fixtures || []).find((f) => f.id === id);
+    setConfirmDelete({
+      label: `el partido de ${target?.category || 'categoría'} vs "${target?.opponent || 'rival'}"`,
+      onConfirm: () => {
+        const updated = (content.fixtures || []).filter((f) => f.id !== id);
+        updateFixtures(updated);
+        triggerSaveNotification('Partido eliminado del calendario');
+      },
+    });
+  };
+
+  // QR Simple Payment Upload Handler
+  const handleQrPaymentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhotoId('qr-payment');
+    try {
+      let dataUrl = await compressImageFile(file, 640, 0.88);
+      if (dataUrl.length > 380000) {
+        dataUrl = await compressImageFile(file, 480, 0.78);
+      }
+      updateClubInfo({ qrPaymentUrl: dataUrl });
+      triggerSaveNotification('¡Código QR Simple oficial guardado y activo en la Tienda!');
+    } catch {
+      triggerSaveNotification('Error al subir el código QR');
+    } finally {
+      setUploadingPhotoId(null);
+      e.target.value = '';
+    }
+  };
+
+  // Export Store Orders to CSV
+  const handleExportOrdersCsv = () => {
+    playUiClick();
+    const headers = 'Orden,Cliente,Telefono,Email,Direccion,Metodo,Total_Bs,Estado,Detalle,Fecha\n';
+    const rows = orders
+      .map(
+        (o) =>
+          `"${o.orderNumber}","${o.customerName}","${o.customerPhone}","${o.customerEmail}","${o.customerAddress}","${o.paymentMethod}","${o.total}","${o.status}","${o.itemsSummary.replace(/"/g, "'")}","${o.createdAtLabel}"`
+      )
+      .join('\n');
+    const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Pedidos_Tienda_MC_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+  };
+
   // Player Handlers
   const handleAddPlayer = (e: React.FormEvent) => {
     e.preventDefault();
@@ -919,6 +1036,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   };
 
   const newLeadsCount = leads.filter((l) => l.status === 'Nuevo').length;
+  const pendingOrdersCount = orders.filter((o) => o.status === 'Pendiente').length;
   const clubShieldSrc = getClubShieldUrl(content.clubInfo);
   const parsedHeroVideo = parseHeroVideoSource(content.hero.videoUrl, DEFAULT_ASSETS.video.film);
   const heroPosterSrc = (content.hero.videoPosterUrl || '').trim() || DEFAULT_ASSETS.video.poster;
@@ -928,17 +1046,18 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     { id: 'hero', label: 'Portada, Escudo & Video', icon: Sparkles, category: 'Diseño & Textos' },
     { id: 'about', label: 'Quiénes Somos', icon: Compass, category: 'Diseño & Textos' },
     { id: 'location', label: `Sucursales (${branchesList.length})`, icon: MapPin, category: 'Diseño & Textos' },
+    { id: 'calendar', label: `Próximos Partidos (${(content.fixtures || []).length})`, icon: Calendar, category: 'Deportes' },
     { id: 'match', label: 'Match Center en Vivo', icon: Radio, category: 'Deportes' },
     { id: 'players', label: `Jugadores (${players.length})`, icon: Users, category: 'Deportes' },
     { id: 'squads', label: 'Categorías & Plantel', icon: Trophy, category: 'Deportes' },
-    { id: 'calendar', label: 'Agenda & Calendario', icon: Calendar, category: 'Deportes' },
     { id: 'method', label: 'Metodología', icon: Layers, category: 'Formación' },
     { id: 'staff', label: 'Cuerpo Técnico', icon: Shield, category: 'Formación' },
     { id: 'leads', label: `Inscritos & Leads (${leads.length})`, icon: GraduationCap, category: 'Comercial', badge: newLeadsCount || undefined },
+    { id: 'orders', label: `Pedidos Tienda (${orders.length})`, icon: Package, category: 'Comercial', badge: pendingOrdersCount || undefined },
+    { id: 'store', label: `Catálogo & QR (${products.length})`, icon: ShoppingBag, category: 'Comercial' },
     { id: 'memberships', label: 'Membresías & Cuotas', icon: CreditCard, category: 'Comercial' },
-    { id: 'store', label: `Tienda 3D (${products.length})`, icon: ShoppingBag, category: 'Comercial' },
     { id: 'news', label: `Noticias (${news.length})`, icon: FileText, category: 'Comercial' },
-    { id: 'alerts', label: `Alertas Push (${alerts.length})`, icon: Bell, category: 'Comercial' },
+    { id: 'alerts', label: `Anuncios & Alertas (${alerts.length})`, icon: Bell, category: 'Comercial' },
     { id: 'faq', label: 'Preguntas Frecuentes', icon: HelpCircle, category: 'Ajustes' },
     { id: 'team', label: `Equipo & Marketing (${teamAdmins.length + 1})`, icon: Shield, category: 'Ajustes' },
     { id: 'backup', label: 'Copia de Seguridad', icon: Settings, category: 'Ajustes' },
@@ -1472,6 +1591,21 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   </h5>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {[
+                      {
+                        title: 'Programar Próximo Partido',
+                        desc: `${(content.fixtures || []).length} partidos cargados (Sub-7 a 1er Plantel)`,
+                        icon: Calendar,
+                        action: () => {
+                          setActiveTab('calendar');
+                          setIsAddingFixture(true);
+                        },
+                      },
+                      {
+                        title: 'Ver Pedidos de la Tienda',
+                        desc: `${orders.length} pedidos (${pendingOrdersCount} pendientes)`,
+                        icon: Package,
+                        action: () => setActiveTab('orders'),
+                      },
                       {
                         title: 'Cambiar Escudo y Video del Hero',
                         desc: 'Sube tu escudo PNG y el video de 03 Film Estadio',
@@ -2955,17 +3089,374 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
               </div>
             )}
 
-            {/* TAB: AGENDA & CALENDARIO */}
+            {/* TAB: AGENDA & PRÓXIMOS PARTIDOS POR CATEGORÍA */}
             {activeTab === 'calendar' && (
-              <div className="space-y-6 max-w-5xl">
+              <div className="space-y-8 max-w-5xl">
+                {/* PART 1: FIXTURES DE TODAS LAS CATEGORÍAS (Sub-7 a Primer Plantel) */}
+                <div className="space-y-4 pb-8 border-b border-slate-200 dark:border-neutral-800">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h4 className="text-xl font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
+                        <Trophy className="w-5 h-5 text-[#E6002B]" />
+                        <span>Próximos Partidos por Categoría ({(content.fixtures || []).length})</span>
+                      </h4>
+                      <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5">
+                        Programa los encuentros de <strong>Sub-7, Sub-9, Sub-11, Sub-13, Sub-15, Sub-17, Sub-19 y Primer Plantel</strong>. El partido más cercano activa automáticamente la cuenta regresiva en vivo de la web.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => scrollToSection('proximos-partidos')}
+                        className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800 cursor-pointer"
+                      >
+                        <span>Ver en la página</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setIsAddingFixture(!isAddingFixture)}
+                        className="px-3.5 py-1.5 rounded-lg bg-[#E6002B] hover:bg-[#FF1A40] text-xs font-mono font-bold text-white flex items-center gap-1.5 shadow-md cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>{isAddingFixture ? 'Cancelar' : 'Nuevo Partido'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {isAddingFixture && (
+                    <form
+                      onSubmit={handleAddFixture}
+                      className="p-5 bg-white dark:bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4"
+                    >
+                      <h5 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <Plus className="w-4 h-4 text-[#E6002B]" />
+                        <span>Programar Partido Oficial</span>
+                      </h5>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                          <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                            Categoría
+                          </label>
+                          <select
+                            value={newFixtureCategory}
+                            onChange={(e) => setNewFixtureCategory(e.target.value as FixtureCategory)}
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-bold"
+                          >
+                            {FIXTURE_CATEGORIES.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {cat}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                            Rival
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="Ej: Bolívar Formativas"
+                            value={newFixtureOpponent}
+                            onChange={(e) => setNewFixtureOpponent(e.target.value)}
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                            Torneo / Competencia
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Ej: Torneo Asociación La Paz"
+                            value={newFixtureCompetition}
+                            onChange={(e) => setNewFixtureCompetition(e.target.value)}
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                            Fecha del Partido
+                          </label>
+                          <input
+                            type="date"
+                            value={newFixtureDateISO}
+                            onChange={(e) => setNewFixtureDateISO(e.target.value)}
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                            Hora Inicio
+                          </label>
+                          <input
+                            type="time"
+                            value={newFixtureTime}
+                            onChange={(e) => setNewFixtureTime(e.target.value)}
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                            Hora Citación Jugadores
+                          </label>
+                          <input
+                            type="time"
+                            value={newFixtureCallup}
+                            onChange={(e) => setNewFixtureCallup(e.target.value)}
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono"
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="text-[11px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                            Cancha / Sede del Encuentro
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Ej: Sede Alto Obrajes / Cancha Litoral"
+                            value={newFixtureVenue}
+                            onChange={(e) => setNewFixtureVenue(e.target.value)}
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white"
+                          />
+                        </div>
+                        <div className="flex items-end pb-2">
+                          <label className="flex items-center gap-2 text-xs text-slate-800 dark:text-neutral-200 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={newFixtureIsHome}
+                              onChange={(e) => setNewFixtureIsHome(e.target.checked)}
+                              className="rounded text-[#E6002B]"
+                            />
+                            <span>Club MC juega de Local</span>
+                          </label>
+                        </div>
+                      </div>
+                      <button
+                        type="submit"
+                        className="px-5 py-2.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold rounded-xl shadow-md flex items-center gap-2 cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span>Publicar Partido</span>
+                      </button>
+                    </form>
+                  )}
+
+                  {/* Category Filter Pills in CMS */}
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                    {['Todas', ...FIXTURE_CATEGORIES].map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setFixtureCategoryFilter(cat)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-mono whitespace-nowrap cursor-pointer ${
+                          fixtureCategoryFilter === cat
+                            ? 'bg-[#E6002B] text-white font-bold'
+                            : 'bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-600 dark:text-neutral-400'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Fixtures List */}
+                  <div className="space-y-3">
+                    {(content.fixtures || [])
+                      .filter((f) =>
+                        fixtureCategoryFilter === 'Todas' ? true : f.category === fixtureCategoryFilter
+                      )
+                      .map((fix) => (
+                        <div
+                          key={fix.id}
+                          className="p-4 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-neutral-800/80">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <select
+                                value={fix.category}
+                                onChange={(e) => {
+                                  const updated = (content.fixtures || []).map((item) =>
+                                    item.id === fix.id
+                                      ? { ...item, category: e.target.value as FixtureCategory }
+                                      : item
+                                  );
+                                  updateFixtures(updated);
+                                }}
+                                className="bg-red-50 dark:bg-[#E6002B]/15 border border-[#E6002B]/40 rounded-lg px-2.5 py-1 text-xs font-bold text-[#E6002B]"
+                              >
+                                {FIXTURE_CATEGORIES.map((cat) => (
+                                  <option key={cat} value={cat}>
+                                    {cat}
+                                  </option>
+                                ))}
+                              </select>
+                              <span className="text-xs font-bold text-slate-500">vs</span>
+                              <input
+                                type="text"
+                                value={fix.opponent}
+                                onChange={(e) => {
+                                  const updated = (content.fixtures || []).map((item) =>
+                                    item.id === fix.id ? { ...item, opponent: e.target.value } : item
+                                  );
+                                  updateFixtures(updated);
+                                }}
+                                className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1 text-xs font-bold text-slate-900 dark:text-white"
+                              />
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <select
+                                value={fix.status}
+                                onChange={(e) => {
+                                  const updated = (content.fixtures || []).map((item) =>
+                                    item.id === fix.id
+                                      ? { ...item, status: e.target.value as CategoryFixture['status'] }
+                                      : item
+                                  );
+                                  updateFixtures(updated);
+                                }}
+                                className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1 text-xs text-slate-800 dark:text-white"
+                              >
+                                <option value="Programado">Programado</option>
+                                <option value="En Juego">En Juego</option>
+                                <option value="Finalizado">Finalizado</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteFixture(fix.id)}
+                                className="w-8 h-8 rounded-lg bg-red-50 dark:bg-red-950/40 hover:bg-red-100 border border-red-200 dark:border-red-900/60 text-red-700 dark:text-red-400 flex items-center justify-center cursor-pointer"
+                                title="Eliminar partido"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                            <div>
+                              <label className="text-[9px] font-mono uppercase text-slate-500 block mb-1">
+                                Fecha
+                              </label>
+                              <input
+                                type="date"
+                                value={fix.dateISO}
+                                onChange={(e) => {
+                                  const updated = (content.fixtures || []).map((item) =>
+                                    item.id === fix.id ? { ...item, dateISO: e.target.value } : item
+                                  );
+                                  updateFixtures(updated);
+                                }}
+                                className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-1 text-xs text-slate-900 dark:text-white font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[9px] font-mono uppercase text-slate-500 block mb-1">
+                                Hora Partido
+                              </label>
+                              <input
+                                type="time"
+                                value={fix.time}
+                                onChange={(e) => {
+                                  const updated = (content.fixtures || []).map((item) =>
+                                    item.id === fix.id ? { ...item, time: e.target.value } : item
+                                  );
+                                  updateFixtures(updated);
+                                }}
+                                className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-1 text-xs text-slate-900 dark:text-white font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[9px] font-mono uppercase text-slate-500 block mb-1">
+                                Citación
+                              </label>
+                              <input
+                                type="time"
+                                value={fix.callupTime || ''}
+                                onChange={(e) => {
+                                  const updated = (content.fixtures || []).map((item) =>
+                                    item.id === fix.id
+                                      ? { ...item, callupTime: e.target.value || undefined }
+                                      : item
+                                  );
+                                  updateFixtures(updated);
+                                }}
+                                className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-1 text-xs text-slate-900 dark:text-white font-mono"
+                              />
+                            </div>
+                            <div className="col-span-2">
+                              <label className="text-[9px] font-mono uppercase text-slate-500 block mb-1">
+                                Sede / Cancha
+                              </label>
+                              <input
+                                type="text"
+                                value={fix.venue}
+                                onChange={(e) => {
+                                  const updated = (content.fixtures || []).map((item) =>
+                                    item.id === fix.id ? { ...item, venue: e.target.value } : item
+                                  );
+                                  updateFixtures(updated);
+                                }}
+                                className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-1 text-xs text-slate-900 dark:text-white"
+                              />
+                            </div>
+                          </div>
+
+                          {fix.status !== 'Programado' && (
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100 dark:border-neutral-800">
+                              <div>
+                                <label className="text-[9px] font-mono uppercase text-slate-500 block mb-1">
+                                  Goles Club MC
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={fix.scoreMC ?? 0}
+                                  onChange={(e) => {
+                                    const updated = (content.fixtures || []).map((item) =>
+                                      item.id === fix.id
+                                        ? { ...item, scoreMC: Math.max(0, Number(e.target.value) || 0) }
+                                        : item
+                                    );
+                                    updateFixtures(updated);
+                                  }}
+                                  className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-1 text-xs font-mono font-bold text-[#E6002B]"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[9px] font-mono uppercase text-slate-500 block mb-1">
+                                  Goles Rival
+                                </label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={fix.scoreOpponent ?? 0}
+                                  onChange={(e) => {
+                                    const updated = (content.fixtures || []).map((item) =>
+                                      item.id === fix.id
+                                        ? { ...item, scoreOpponent: Math.max(0, Number(e.target.value) || 0) }
+                                        : item
+                                    );
+                                    updateFixtures(updated);
+                                  }}
+                                  className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2 py-1 text-xs font-mono font-bold text-slate-700 dark:text-white"
+                                />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                  </div>
+                </div>
+
+                {/* PART 2: CLÍNICAS, PRUEBAS Y EVENTOS ESPECIALES */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 dark:border-neutral-800 gap-4">
                   <div>
-                    <h4 className="text-xl font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
+                    <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
                       <Calendar className="w-5 h-5 text-[#E6002B]" />
-                      <span>Agenda Deportiva & Calendario ({content.events.length})</span>
+                      <span>Clínicas, Pruebas & Eventos Especiales ({content.events.length})</span>
                     </h4>
                     <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5">
-                      Configura partidos oficiales, entrenamientos y pruebas en las sucursales oficiales del club.
+                      Configura jornadas de captación, clínicas deportivas y actividades institucionales.
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -4212,6 +4703,67 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   </div>
                 </div>
 
+                {/* Official QR Simple Bolivia Uploader inside Store Tab */}
+                <div className="p-4 sm:p-5 bg-white dark:bg-neutral-900/70 border border-slate-200 dark:border-neutral-800 rounded-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div className="w-20 h-20 rounded-xl bg-white border border-slate-200 dark:border-neutral-700 p-1.5 flex items-center justify-center shrink-0">
+                      {content.clubInfo.qrPaymentUrl ? (
+                        <img
+                          src={content.clubInfo.qrPaymentUrl}
+                          alt="QR Simple Club MC"
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <QrCode className="w-10 h-10 text-[#E6002B]" />
+                      )}
+                    </div>
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold font-display text-slate-900 dark:text-white">
+                          Código QR Simple Oficial (Pagos Bolivia)
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px] font-mono font-bold">
+                          {content.clubInfo.qrPaymentUrl ? 'QR Activo' : 'Por configurar'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-neutral-400">
+                        Sube la imagen del QR bancario del club para que los clientes paguen directo desde su app móvil al comprar en la tienda.
+                      </p>
+                      <input
+                        type="text"
+                        placeholder="Titular de cuenta (ej. Club MC Emprender · Martín Careaga)"
+                        value={content.clubInfo.qrAccountHolder || ''}
+                        onChange={(e) => updateClubInfo({ qrAccountHolder: e.target.value })}
+                        className="w-full max-w-md bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg px-2.5 py-1 text-xs text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <label className="px-3.5 py-2 rounded-xl bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold flex items-center gap-1.5 cursor-pointer shadow-sm">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{content.clubInfo.qrPaymentUrl ? 'Cambiar QR' : 'Subir Imagen QR'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleQrPaymentUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {content.clubInfo.qrPaymentUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          updateClubInfo({ qrPaymentUrl: '' });
+                          triggerSaveNotification('Imagen QR retirada');
+                        }}
+                        className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-neutral-800 text-xs font-semibold text-slate-700 dark:text-neutral-300 cursor-pointer"
+                      >
+                        Quitar
+                      </button>
+                    )}
+                  </div>
+                </div>
+
                 {/* Form to add new product */}
                 {isAddingProduct && (
                   <form onSubmit={handleAddProduct} className="p-5 bg-white dark:bg-neutral-900/80 border border-[#E6002B]/40 rounded-2xl space-y-4 animate-in fade-in">
@@ -4634,6 +5186,159 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   <Save className="w-4 h-4" />
                   <span>Guardar Inventario de Tienda</span>
                 </button>
+              </div>
+            )}
+
+            {/* TAB: PEDIDOS DE TIENDA (FIRESTORE /orders) */}
+            {activeTab === 'orders' && (
+              <div className="space-y-6 max-w-5xl">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-neutral-800">
+                  <div>
+                    <h4 className="text-xl font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
+                      <Package className="w-5 h-5 text-[#E6002B]" />
+                      <span>Pedidos Oficiales de la Tienda ({orders.length})</span>
+                    </h4>
+                    <p className="text-xs text-slate-600 dark:text-neutral-400 mt-0.5">
+                      Cada compra realizada en la Tienda 3D queda registrada aquí en tiempo real con tallas, dorsal personalizado y datos de entrega.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('store')}
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 cursor-pointer flex items-center gap-1.5"
+                    >
+                      <QrCode className="w-3.5 h-3.5 text-[#E6002B]" />
+                      <span>Configurar QR Simple</span>
+                    </button>
+                    {orders.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleExportOrdersCsv}
+                        className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-mono font-bold text-white flex items-center gap-1.5 cursor-pointer shadow-sm"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Exportar CSV</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {orders.length === 0 ? (
+                  <div className="p-10 rounded-2xl bg-white dark:bg-neutral-900/50 border border-slate-200 dark:border-neutral-800 text-center space-y-2">
+                    <Package className="w-8 h-8 text-slate-400 mx-auto" />
+                    <p className="text-sm font-bold text-slate-800 dark:text-neutral-200">
+                      Todavía no hay pedidos registrados en la tienda
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-neutral-400 max-w-md mx-auto">
+                      Cuando un cliente finalice su pedido en la Tienda 3D, aparecerá automáticamente en esta lista y se abrirá WhatsApp para su confirmación.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {orders.map((ord) => {
+                      const cleanPhone = ord.customerPhone.replace(/[^0-9]/g, '');
+                      const methodLabel =
+                        ord.paymentMethod === 'qr'
+                          ? 'QR Simple'
+                          : ord.paymentMethod === 'card'
+                          ? 'Tarjeta'
+                          : 'Tigo Money';
+                      return (
+                        <div
+                          key={ord.id}
+                          className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-neutral-900/60 border border-slate-200 dark:border-neutral-800 space-y-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200 dark:border-neutral-800/80">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-2.5 py-0.5 rounded bg-[#E6002B] text-white text-xs font-mono font-bold">
+                                {ord.orderNumber}
+                              </span>
+                              <span className="text-sm font-bold text-slate-900 dark:text-white">
+                                {ord.customerName}
+                              </span>
+                              <span className="text-xs font-mono text-slate-500 dark:text-neutral-400">
+                                · {ord.createdAtLabel}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-black font-mono text-emerald-700 dark:text-emerald-400">
+                                Bs. {ord.total}
+                              </span>
+                              {onUpdateOrderStatus && (
+                                <select
+                                  value={ord.status}
+                                  onChange={(e) => {
+                                    onUpdateOrderStatus(ord.id, e.target.value as StoreOrderStatus);
+                                    triggerSaveNotification(`Pedido ${ord.orderNumber}: ${e.target.value}`);
+                                  }}
+                                  className="bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-900 dark:text-white"
+                                >
+                                  <option value="Pendiente">Pendiente</option>
+                                  <option value="Pagado">Pagado</option>
+                                  <option value="En Preparación">En Preparación</option>
+                                  <option value="Entregado">Entregado</option>
+                                  <option value="Cancelado">Cancelado</option>
+                                </select>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="text-xs text-slate-700 dark:text-neutral-300 bg-slate-50 dark:bg-neutral-950/70 rounded-xl p-3 border border-slate-200/70 dark:border-neutral-800 font-mono leading-relaxed">
+                            {ord.itemsSummary}
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-neutral-400">
+                            <div className="flex flex-wrap items-center gap-3">
+                              <span>
+                                <strong>Tel:</strong> {ord.customerPhone}
+                              </span>
+                              <span>
+                                <strong>Pago:</strong> {methodLabel}
+                              </span>
+                              <span>
+                                <strong>Dirección:</strong> {ord.customerAddress}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 ml-auto">
+                              {cleanPhone.length >= 6 && (
+                                <a
+                                  href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+                                    `Hola ${ord.customerName}, te escribimos del Club MC Emprender sobre tu pedido oficial *${ord.orderNumber}* (Total Bs. ${ord.total}).`
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-bold"
+                                >
+                                  Contactar WhatsApp
+                                </a>
+                              )}
+                              {onDeleteOrder && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    playUiClick();
+                                    setConfirmDelete({
+                                      label: `el pedido "${ord.orderNumber}" de ${ord.customerName}`,
+                                      onConfirm: () => {
+                                        onDeleteOrder(ord.id);
+                                        triggerSaveNotification('Pedido eliminado');
+                                      },
+                                    });
+                                  }}
+                                  className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 cursor-pointer"
+                                  title="Eliminar pedido"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 

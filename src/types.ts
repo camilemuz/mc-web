@@ -4,7 +4,17 @@ export interface Player {
   nickname?: string;
   number: number;
   position: 'Arquero' | 'Defensa' | 'Mediocampista' | 'Delantero' | 'Cuerpo Técnico';
-  category: 'primer-plantel' | 'escuela-juvenil' | 'staff';
+  category:
+    | 'primer-plantel'
+    | 'escuela-juvenil'
+    | 'staff'
+    | 'sub-19'
+    | 'sub-17'
+    | 'sub-15'
+    | 'sub-13'
+    | 'sub-11'
+    | 'sub-9'
+    | 'sub-7';
   age: number;
   height: string;
   nationality: string;
@@ -154,4 +164,54 @@ export interface PushSubscriptionRecord {
   mode: 'fcm' | 'browser';
   topics: PushTopic[];
   platform: string;
+}
+
+export type FixtureCategory =
+  | 'Primer Plantel'
+  | 'Sub-19'
+  | 'Sub-17'
+  | 'Sub-15'
+  | 'Sub-13'
+  | 'Sub-11'
+  | 'Sub-9'
+  | 'Sub-7';
+
+export interface CategoryFixture {
+  id: string;
+  category: FixtureCategory;
+  opponent: string;
+  competition: string;
+  dateISO: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  venue: string;
+  isHome: boolean;
+  status: 'Programado' | 'En Juego' | 'Finalizado';
+  scoreMC?: number;
+  scoreOpponent?: number;
+  callupTime?: string;
+}
+
+export type StoreOrderStatus =
+  | 'Pendiente'
+  | 'Pagado'
+  | 'En Preparación'
+  | 'Entregado'
+  | 'Cancelado';
+
+export interface StoreOrder {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  customerAddress: string;
+  paymentMethod: 'qr' | 'card' | 'tigo';
+  itemsSummary: string;
+  itemsCount: number;
+  subtotal: number;
+  shipping: number;
+  total: number;
+  status: StoreOrderStatus;
+  createdAtLabel: string;
+  createdAtMs?: number;
 }

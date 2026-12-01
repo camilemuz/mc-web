@@ -1,15 +1,77 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSiteContent } from '../utils/ContentContext';
 import { Spotlight } from './Spotlight';
 import { Magnetic } from './Magnetic';
-import { playUiClick } from '../utils/soundEffects';
+import { playUiClick, playGoalCheer } from '../utils/soundEffects';
+import { AcademyLead } from '../types';
+import { buildAcademyWhatsAppUrl } from './AcademySection';
+import { CheckCircle, ArrowRight } from 'lucide-react';
 
-export const SectionMemberships: React.FC = () => {
+interface SectionMembershipsProps {
+  onNewLead?: (lead: AcademyLead) => void;
+}
+
+export const SectionMemberships: React.FC<SectionMembershipsProps> = ({ onNewLead }) => {
   const { content } = useSiteContent();
   const MEMBERSHIPS_DATA = content.memberships;
+  const clubInfo = content.clubInfo;
+
+  const allBranches = content.branches || [];
+  const activeBranches = allBranches.filter((b) => b.active);
+  const displayBranches = activeBranches.length > 0 ? activeBranches : allBranches;
+
+  const [studentName, setStudentName] = useState('');
+  const [parentName, setParentName] = useState('');
+  const [parentPhone, setParentPhone] = useState('');
+  const [selectedAge, setSelectedAge] = useState('Sub-11');
+  const [selectedBranch, setSelectedBranch] = useState(() =>
+    displayBranches[0] ? `${displayBranches[0].name} (${displayBranches[0].zone})` : clubInfo.complexName
+  );
+  const [submitted, setSubmitted] = useState(false);
+  const [lastWaUrl, setLastWaUrl] = useState('');
+
+  useEffect(() => {
+    const branchOptions = displayBranches.map((b) => `${b.name} (${b.zone})`);
+    if (branchOptions.length > 0 && !branchOptions.includes(selectedBranch)) {
+      setSelectedBranch(branchOptions[0]);
+    }
+  }, [displayBranches, selectedBranch]);
+
+  const handleEnrollSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    playGoalCheer();
+    setSubmitted(true);
+    if (onNewLead) {
+      onNewLead({
+        id: `lead-${Date.now()}`,
+        studentName: studentName.trim(),
+        ageCategory: selectedAge,
+        parentName: parentName.trim(),
+        parentPhone: parentPhone.trim(),
+        branch: selectedBranch,
+        createdAt: new Date().toLocaleDateString('es-BO', { day: '2-digit', month: 'short' }),
+        status: 'Nuevo',
+      });
+    }
+    const waUrl = buildAcademyWhatsAppUrl({
+      whatsappRaw: clubInfo.whatsapp,
+      studentName: studentName.trim(),
+      ageCategory: selectedAge,
+      parentName: parentName.trim(),
+      parentPhone: parentPhone.trim(),
+      branch: selectedBranch,
+    });
+    setLastWaUrl(waUrl);
+    try {
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    } catch {
+      // Fallback button rendered
+    }
+  };
 
   return (
-    <section id="memberships" className="relative py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto overflow-hidden scroll-mt-20">
+    <section id="escuela" className="relative py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto overflow-hidden scroll-mt-20">
+      <div id="memberships" className="scroll-mt-24" />
       {/* Background ambient red glow */}
       <div className="absolute top-1/2 right-1/4 w-96 h-96 bg-[#E6002B]/8 dark:bg-[#e60000]/10 rounded-full blur-[140px] pointer-events-none" />
 
@@ -118,7 +180,7 @@ export const SectionMemberships: React.FC = () => {
             <div>
               <Magnetic strength={0.2} className="w-full">
                 <a
-                  href="#escuela"
+                  href="#inscripcion-directa"
                   onClick={playUiClick}
                   className={`w-full py-3 px-4 rounded-xl text-xs font-mono uppercase tracking-wider font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                     plan.featured
@@ -135,6 +197,152 @@ export const SectionMemberships: React.FC = () => {
             </div>
           </Spotlight>
         ))}
+      </div>
+
+      {/* Direct Trial / Enrollment Form right below plans */}
+      <div
+        id="inscripcion-directa"
+        className="mt-12 max-w-4xl mx-auto bg-white dark:bg-[#0C0C0E] border border-slate-200 dark:border-neutral-800 rounded-2xl p-6 sm:p-8 shadow-md dark:shadow-2xl scroll-mt-24"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200 dark:border-neutral-800">
+          <div>
+            <span className="text-xs font-mono uppercase tracking-wider text-[#E6002B] font-bold block">
+              Admisiones Formativas Abiertas · Clase de Prueba sin Costo
+            </span>
+            <h3 className="text-xl sm:text-2xl font-bold font-display text-slate-900 dark:text-white">
+              RESERVA TU CLASE DE PRUEBA O INSCRIPCIÓN DIRECTA
+            </h3>
+          </div>
+          <span className="text-xs font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
+            Confirmación inmediata por WhatsApp
+          </span>
+        </div>
+
+        {submitted ? (
+          <div className="py-6 text-center space-y-4">
+            <div className="w-12 h-12 bg-emerald-500/10 border border-emerald-500/30 rounded-full flex items-center justify-center mx-auto text-emerald-600 dark:text-emerald-400">
+              <CheckCircle className="w-6 h-6" />
+            </div>
+            <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">
+              ¡Solicitud Registrada en el Club!
+            </h4>
+            <p className="text-xs text-slate-600 dark:text-neutral-300 max-w-md mx-auto leading-relaxed">
+              Registramos a <strong className="text-slate-900 dark:text-white">{studentName}</strong> ({selectedAge}) en{' '}
+              <strong className="text-slate-900 dark:text-white">{selectedBranch}</strong>.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <a
+                href={lastWaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={playUiClick}
+                className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs uppercase tracking-wider rounded-xl flex items-center gap-2"
+              >
+                <span>Abrir WhatsApp Oficial</span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  playUiClick();
+                  setStudentName('');
+                  setParentName('');
+                  setParentPhone('');
+                  setSubmitted(false);
+                }}
+                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-neutral-800 dark:hover:bg-neutral-700 text-slate-900 dark:text-white text-xs font-semibold rounded-xl cursor-pointer"
+              >
+                Registrar otro alumno
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleEnrollSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                Nombre y Apellido del Alumno
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Ej: Nicolás Gómez"
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-800 rounded-lg px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                Categoría Formativa
+              </label>
+              <select
+                value={selectedAge}
+                onChange={(e) => setSelectedAge(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-800 rounded-lg px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
+              >
+                <option value="Sub-7">Sub-7 (5 a 7 años)</option>
+                <option value="Sub-9">Sub-9 (8 a 9 años)</option>
+                <option value="Sub-11">Sub-11 (10 a 11 años)</option>
+                <option value="Sub-13">Sub-13 (12 a 13 años)</option>
+                <option value="Sub-15">Sub-15 (14 a 15 años)</option>
+                <option value="Sub-17">Sub-17 (16 a 17 años)</option>
+                <option value="Sub-19">Sub-19 (18 a 19 años)</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                Nombre del Padre / Madre / Tutor
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Ej: Marcelo Gómez"
+                value={parentName}
+                onChange={(e) => setParentName(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-800 rounded-lg px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                Teléfono / WhatsApp
+              </label>
+              <input
+                type="tel"
+                required
+                placeholder="Ej: +591 7XXXXXXX"
+                value={parentPhone}
+                onChange={(e) => setParentPhone(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-800 rounded-lg px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-[11px] font-semibold uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                Sucursal de Entrenamiento
+              </label>
+              <select
+                value={selectedBranch}
+                onChange={(e) => setSelectedBranch(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-800 rounded-lg px-3 py-2.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#E6002B]"
+              >
+                {displayBranches.map((b) => (
+                  <option key={b.id} value={`${b.name} (${b.zone})`}>
+                    {b.name} — {b.zone}
+                    {b.daysNote ? ` (${b.daysNote})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-2 pt-1">
+              <button
+                type="submit"
+                className="w-full py-3.5 bg-[#E6002B] hover:bg-[#FF1A40] text-white font-bold text-xs uppercase tracking-wider rounded-xl transition-all shadow-lg shadow-[#E6002B]/25 cursor-pointer flex items-center justify-center gap-2"
+              >
+                <span>Reservar Clase de Prueba por WhatsApp</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* Primer Plantel registration notice */}

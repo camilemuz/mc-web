@@ -22,7 +22,7 @@ import {
 } from '../content';
 export type { SquadItem };
 import { EVENTS_DATA as DEFAULT_EVENTS } from '../data/mockData';
-import { ClubAlert, ClubEvent } from '../types';
+import { ClubAlert, ClubEvent, CategoryFixture, FixtureCategory } from '../types';
 
 export interface HeroData {
   headline: string[];
@@ -91,6 +91,9 @@ export interface ClubInfo {
   instagram: string;
   facebook: string;
   shieldUrl?: string;
+  qrPaymentUrl?: string;
+  qrAccountHolder?: string;
+  qrBankNote?: string;
 }
 
 export const DEFAULT_SHIELD_URL = '/logo-mc-shield.png';
@@ -271,6 +274,125 @@ export const DEFAULT_BRANCHES: ClubBranch[] = [
   },
 ];
 
+export const FIXTURE_CATEGORIES: FixtureCategory[] = [
+  'Primer Plantel',
+  'Sub-19',
+  'Sub-17',
+  'Sub-15',
+  'Sub-13',
+  'Sub-11',
+  'Sub-9',
+  'Sub-7',
+];
+
+function futureIsoDate(daysAhead: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysAhead);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export const DEFAULT_FIXTURES: CategoryFixture[] = [
+  {
+    id: 'fix-1',
+    category: 'Primer Plantel',
+    opponent: 'Deportivo Central',
+    competition: 'Torneo Oficial · Primera A',
+    dateISO: futureIsoDate(4),
+    time: '15:30',
+    venue: 'Complejo Deportivo Social Litoral',
+    isHome: true,
+    status: 'Programado',
+    callupTime: '14:15',
+  },
+  {
+    id: 'fix-2',
+    category: 'Sub-19',
+    opponent: 'Academia Bolívar Sur',
+    competition: 'Liga Juvenil Paceña · Fecha 8',
+    dateISO: futureIsoDate(3),
+    time: '11:00',
+    venue: 'Sede Alto Obrajes',
+    isHome: true,
+    status: 'Programado',
+    callupTime: '10:00',
+  },
+  {
+    id: 'fix-3',
+    category: 'Sub-17',
+    opponent: 'The Strongest Formativas',
+    competition: 'Torneo Asociación La Paz',
+    dateISO: futureIsoDate(3),
+    time: '09:30',
+    venue: 'Complejo Achumani',
+    isHome: false,
+    status: 'Programado',
+    callupTime: '08:30',
+  },
+  {
+    id: 'fix-4',
+    category: 'Sub-15',
+    opponent: 'Always Ready Cantera',
+    competition: 'Torneo Asociación La Paz',
+    dateISO: futureIsoDate(5),
+    time: '14:30',
+    venue: 'Sede Achumani',
+    isHome: true,
+    status: 'Programado',
+    callupTime: '13:45',
+  },
+  {
+    id: 'fix-5',
+    category: 'Sub-13',
+    opponent: 'ABB Formativo',
+    competition: 'Copa Semillero La Paz',
+    dateISO: futureIsoDate(5),
+    time: '10:30',
+    venue: 'Complejo Deportivo Social Litoral',
+    isHome: true,
+    status: 'Programado',
+    callupTime: '09:45',
+  },
+  {
+    id: 'fix-6',
+    category: 'Sub-11',
+    opponent: 'Escuela Municipal Sur',
+    competition: 'Festival Formativo Sub-11',
+    dateISO: futureIsoDate(6),
+    time: '09:00',
+    venue: 'Sede Alto Obrajes',
+    isHome: true,
+    status: 'Programado',
+    callupTime: '08:20',
+  },
+  {
+    id: 'fix-7',
+    category: 'Sub-9',
+    opponent: 'Club Tenis La Paz',
+    competition: 'Liga Infantil Zona Sur',
+    dateISO: futureIsoDate(6),
+    time: '10:15',
+    venue: 'Sede Achumani',
+    isHome: true,
+    status: 'Programado',
+    callupTime: '09:30',
+  },
+  {
+    id: 'fix-8',
+    category: 'Sub-7',
+    opponent: ' Tigres del Sur',
+    competition: 'Encuentro Iniciación Sub-7',
+    dateISO: futureIsoDate(6),
+    time: '11:15',
+    venue: 'Sede Alto Obrajes',
+    isHome: true,
+    status: 'Programado',
+    callupTime: '10:40',
+  },
+];
+
 export interface SiteContentState {
   hero: HeroData;
   aboutUs: AboutUsData;
@@ -286,6 +408,7 @@ export interface SiteContentState {
   clubInfo: ClubInfo;
   branches: ClubBranch[];
   events: ClubEvent[];
+  fixtures: CategoryFixture[];
   clubAlerts: ClubAlert[];
 }
 
@@ -307,6 +430,9 @@ export const DEFAULT_CLUB_INFO: ClubInfo = {
   instagram: 'https://instagram.com/clubcareagamc',
   facebook: 'https://facebook.com/clubcareagamc',
   shieldUrl: DEFAULT_SHIELD_URL,
+  qrPaymentUrl: '',
+  qrAccountHolder: 'Club MC Emprender · Martín Careaga',
+  qrBankNote: 'Pago QR Simple Bolivia (habilitado para todos los bancos y billeteras móviles)',
 };
 
 const INITIAL_CONTENT: SiteContentState = {
@@ -339,6 +465,7 @@ const INITIAL_CONTENT: SiteContentState = {
   clubInfo: { ...DEFAULT_CLUB_INFO },
   branches: DEFAULT_BRANCHES.map((b) => ({ ...b })),
   events: DEFAULT_EVENTS.map((e) => ({ ...e })),
+  fixtures: DEFAULT_FIXTURES.map((f) => ({ ...f, opponent: f.opponent.trim() })),
   clubAlerts: [],
 };
 
@@ -437,6 +564,27 @@ function mergeWithInitial(parsed: Partial<SiteContentState>): SiteContentState {
       ? normalizeBranches(parsed.branches)
       : INITIAL_CONTENT.branches.map((b) => ({ ...b }));
 
+  const fixturesMerged: CategoryFixture[] =
+    Array.isArray(parsed.fixtures) && parsed.fixtures.length > 0
+      ? parsed.fixtures.map((f, idx): CategoryFixture => ({
+          id: String(f.id || `fix-${idx + 1}`),
+          category: FIXTURE_CATEGORIES.includes(f.category as FixtureCategory)
+            ? (f.category as FixtureCategory)
+            : 'Primer Plantel',
+          opponent: String(f.opponent || 'Rival por confirmar').trim().slice(0, 120),
+          competition: String(f.competition || 'Torneo Oficial').trim().slice(0, 120),
+          dateISO: String(f.dateISO || futureIsoDate(3)).slice(0, 20),
+          time: String(f.time || '15:00').slice(0, 20),
+          venue: String(f.venue || 'Sede Alto Obrajes').slice(0, 160),
+          isHome: typeof f.isHome === 'boolean' ? f.isHome : true,
+          status:
+            f.status === 'En Juego' || f.status === 'Finalizado' ? f.status : 'Programado',
+          scoreMC: typeof f.scoreMC === 'number' ? f.scoreMC : undefined,
+          scoreOpponent: typeof f.scoreOpponent === 'number' ? f.scoreOpponent : undefined,
+          callupTime: f.callupTime ? String(f.callupTime).slice(0, 20) : undefined,
+        }))
+      : INITIAL_CONTENT.fixtures.map((f) => ({ ...f }));
+
   return {
     ...INITIAL_CONTENT,
     ...parsed,
@@ -452,6 +600,7 @@ function mergeWithInitial(parsed: Partial<SiteContentState>): SiteContentState {
     heroPlayers: heroPlayersMerged,
     memberships: membershipsMerged,
     branches: branchesMerged,
+    fixtures: fixturesMerged,
     clubAlerts: Array.isArray(parsed.clubAlerts) ? parsed.clubAlerts.slice(0, 30) : [],
     clubInfo: {
       ...INITIAL_CONTENT.clubInfo,
@@ -480,6 +629,7 @@ interface ContentContextType {
   updateClubInfo: (info: Partial<ClubInfo>) => void;
   updateBranches: (branches: ClubBranch[]) => void;
   updateEvents: (events: ClubEvent[]) => void;
+  updateFixtures: (fixtures: CategoryFixture[]) => void;
   updateClubAlerts: (alerts: ClubAlert[]) => void;
   resetAllContent: () => void;
   exportContentJson: () => string;
@@ -698,6 +848,10 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
     applyContentUpdate((prev) => ({ ...prev, events }));
   };
 
+  const updateFixtures = (fixtures: CategoryFixture[]) => {
+    applyContentUpdate((prev) => ({ ...prev, fixtures }));
+  };
+
   const updateClubAlerts = (clubAlerts: ClubAlert[]) => {
     applyContentUpdate((prev) => ({ ...prev, clubAlerts: clubAlerts.slice(0, 30) }));
   };
@@ -752,6 +906,7 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateClubInfo,
         updateBranches,
         updateEvents,
+        updateFixtures,
         updateClubAlerts,
         resetAllContent,
         exportContentJson,
