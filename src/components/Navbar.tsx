@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ShoppingBag, Volume2, VolumeX, Menu, X, Sun, Moon, Lock } from 'lucide-react';
 import { playUiClick, isSoundEnabled, setSoundEnabled } from '../utils/soundEffects';
 import { useTheme } from '../utils/ThemeContext';
+import { useSiteContent, getClubShieldUrl } from '../utils/ContentContext';
 
 interface NavbarProps {
   cartCount: number;
@@ -26,6 +27,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   notificationBell,
 }) => {
   const { theme, toggleTheme } = useTheme();
+  const { content } = useSiteContent();
+  const shieldSrc = getClubShieldUrl(content.clubInfo);
   const [soundOn, setSoundOn] = useState(isSoundEnabled());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('');
@@ -81,10 +84,16 @@ export const Navbar: React.FC<NavbarProps> = ({
         >
           <div className="relative w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center shrink-0">
             <img
-              src="/logo-mc-shield.png"
+              src={shieldSrc}
               alt="Escudo Oficial Club MC Martín Careaga - Cumpliendo Sueños"
               width={40}
               height={40}
+              onError={(e) => {
+                const target = e.currentTarget;
+                if (!target.src.endsWith('/logo-mc-shield.png')) {
+                  target.src = '/logo-mc-shield.png';
+                }
+              }}
               className="w-full h-full object-contain filter drop-shadow-[0_0_8px_rgba(230,0,43,0.35)] group-hover:scale-105 transition-transform"
             />
           </div>

@@ -1,11 +1,14 @@
 import React from 'react';
 import { playUiClick } from '../utils/soundEffects';
+import { useSiteContent, getClubShieldUrl } from '../utils/ContentContext';
 
 interface FooterProps {
   // Clean footer props
 }
 
 export const Footer: React.FC<FooterProps> = () => {
+  const { content } = useSiteContent();
+  const shieldSrc = getClubShieldUrl(content.clubInfo);
   return (
     <footer className="bg-[#050507] border-t border-neutral-900 py-12 px-4 sm:px-6 lg:px-8 text-xs text-neutral-500">
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
@@ -13,7 +16,7 @@ export const Footer: React.FC<FooterProps> = () => {
         <div className="flex items-center gap-3">
           <div className="relative w-9 h-9 flex items-center justify-center shrink-0">
             <img
-              src="/logo-mc-shield.png"
+              src={shieldSrc}
               alt="Escudo Oficial Club MC Martín Careaga - Cumpliendo Sueños"
               width={36}
               height={36}

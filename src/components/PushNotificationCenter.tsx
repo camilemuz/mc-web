@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ClubAlert, PushTopic } from '../types';
 import { playUiClick } from '../utils/soundEffects';
+import { useSiteContent, getClubShieldUrl } from '../utils/ContentContext';
 import {
   loadPushPrefs,
   savePushPrefs,
@@ -350,7 +351,10 @@ interface LiveAlertToastProps {
 }
 
 export const LiveAlertToast: React.FC<LiveAlertToastProps> = ({ alert, onDismiss }) => {
+  const { content } = useSiteContent();
   if (!alert) return null;
+
+  const shieldSrc = getClubShieldUrl(content.clubInfo);
 
   const handleOpen = () => {
     playUiClick();
@@ -369,7 +373,7 @@ export const LiveAlertToast: React.FC<LiveAlertToastProps> = ({ alert, onDismiss
       <div className="flex items-start gap-3">
         <div className="w-9 h-9 rounded-xl bg-[#E6002B]/15 border border-[#E6002B]/40 flex items-center justify-center shrink-0">
           <img
-            src="/logo-mc-shield.png"
+            src={shieldSrc}
             alt="Club MC"
             className="w-6 h-6 object-contain"
           />

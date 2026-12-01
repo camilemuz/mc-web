@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FOOTER_COLUMNS } from '../content';
-import { useSiteContent } from '../utils/ContentContext';
+import { useSiteContent, getClubShieldUrl } from '../utils/ContentContext';
 import { playUiClick } from '../utils/soundEffects';
 import { Magnetic } from './Magnetic';
 import { X } from 'lucide-react';
@@ -59,7 +59,7 @@ export const SiteFooter: React.FC<SiteFooterProps> = () => {
             <div className="flex items-center gap-3">
               <div className="relative w-12 h-12 flex items-center justify-center shrink-0">
                 <img
-                  src="/logo-mc-shield.png"
+                  src={getClubShieldUrl(clubInfo)}
                   alt="Escudo Oficial Club MC Martín Careaga - Cumpliendo Sueños"
                   width={48}
                   height={48}

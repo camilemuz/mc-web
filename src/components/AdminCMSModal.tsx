@@ -23,7 +23,11 @@ import {
   HeroPlayer,
   ClubBranch,
   SyncStatus,
+  DEFAULT_SHIELD_URL,
+  getClubShieldUrl,
 } from '../utils/ContentContext';
+import { ASSETS as DEFAULT_ASSETS } from '../content';
+import { parseHeroVideoSource } from '../utils/videoUrl';
 import { useTheme } from '../utils/ThemeContext';
 import { useAuth } from '../utils/AuthContext';
 import {
@@ -75,7 +79,8 @@ import {
   Menu,
   Bell,
   LayoutDashboard,
-  Loader2
+  Loader2,
+  Video
 } from 'lucide-react';
 
 interface AdminCMSModalProps {
@@ -414,6 +419,46 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     } catch {
       triggerSaveNotification('Error al procesar la imagen');
     } finally {
+      e.target.value = '';
+    }
+  };
+
+  // Club Shield Upload (preserves transparent PNG via WebP, syncs across Navbar, Hero 3D & Footer)
+  const handleClubShieldUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhotoId('club-shield');
+    try {
+      let dataUrl = await compressImageFile(file, 512, 0.88);
+      if (dataUrl.length > 380000) {
+        dataUrl = await compressImageFile(file, 384, 0.78);
+      }
+      updateClubInfo({ shieldUrl: dataUrl });
+      triggerSaveNotification('¡Escudo oficial actualizado en toda la web!');
+    } catch {
+      triggerSaveNotification('Error al procesar la imagen del escudo');
+    } finally {
+      setUploadingPhotoId(null);
+      e.target.value = '';
+    }
+  };
+
+  // Hero Video Poster Image Upload
+  const handleHeroPosterUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhotoId('hero-video-poster');
+    try {
+      let dataUrl = await compressImageFile(file, 720, 0.8);
+      if (dataUrl.length > 380000) {
+        dataUrl = await compressImageFile(file, 520, 0.72);
+      }
+      updateHero({ videoPosterUrl: dataUrl });
+      triggerSaveNotification('¡Imagen de portada del video actualizada!');
+    } catch {
+      triggerSaveNotification('Error al procesar la portada del video');
+    } finally {
+      setUploadingPhotoId(null);
       e.target.value = '';
     }
   };
@@ -874,10 +919,13 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   };
 
   const newLeadsCount = leads.filter((l) => l.status === 'Nuevo').length;
+  const clubShieldSrc = getClubShieldUrl(content.clubInfo);
+  const parsedHeroVideo = parseHeroVideoSource(content.hero.videoUrl, DEFAULT_ASSETS.video.film);
+  const heroPosterSrc = (content.hero.videoPosterUrl || '').trim() || DEFAULT_ASSETS.video.poster;
 
   const tabsConfig: { id: CMSTab; label: string; icon: any; category: string; badge?: number }[] = [
     { id: 'overview', label: 'Inicio Rápido', icon: LayoutDashboard, category: 'Inicio' },
-    { id: 'hero', label: 'Hero & Portada', icon: Sparkles, category: 'Diseño & Textos' },
+    { id: 'hero', label: 'Portada, Escudo & Video', icon: Sparkles, category: 'Diseño & Textos' },
     { id: 'about', label: 'Quiénes Somos', icon: Compass, category: 'Diseño & Textos' },
     { id: 'location', label: `Sucursales (${branchesList.length})`, icon: MapPin, category: 'Diseño & Textos' },
     { id: 'match', label: 'Match Center en Vivo', icon: Radio, category: 'Deportes' },
@@ -956,7 +1004,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
 
           <div className="relative w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center shrink-0">
             <img
-              src="/logo-mc-shield.png"
+              src={clubShieldSrc}
               alt="Escudo Oficial MC"
               className="w-full h-full object-contain filter drop-shadow-[0_0_10px_rgba(230,0,43,0.5)]"
             />
@@ -1117,7 +1165,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
           >
             <div className="p-3.5 border-b border-slate-200 dark:border-neutral-800 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <img src="/logo-mc-shield.png" alt="Club MC" className="w-7 h-7 object-contain" />
+                <img src={clubShieldSrc} alt="Club MC" className="w-7 h-7 object-contain" />
                 <span className="text-sm font-bold font-display text-slate-900 dark:text-white">SECCIONES CMS</span>
               </div>
               <button
@@ -1425,6 +1473,12 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {[
                       {
+                        title: 'Cambiar Escudo y Video del Hero',
+                        desc: 'Sube tu escudo PNG y el video de 03 Film Estadio',
+                        icon: Video,
+                        action: () => setActiveTab('hero'),
+                      },
+                      {
                         title: 'Actualizar Partido en Vivo',
                         desc: `${liveMatch.opponent} (${liveMatch.scoreHome ?? 0} - ${liveMatch.scoreAway ?? 0})`,
                         icon: Radio,
@@ -1525,9 +1579,216 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
               </div>
             )}
 
-            {/* TAB 1: HERO & PORTADA */}
+            {/* TAB 1: HERO, ESCUDO & VIDEO */}
             {activeTab === 'hero' && (
               <div className="space-y-6 max-w-4xl">
+                {/* 0. ESCUDO OFICIAL & VIDEO DEL HERO (Admin & Marketing) */}
+                <div className="space-y-4 pb-6 border-b border-slate-200 dark:border-neutral-800">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white flex items-center gap-2">
+                          <Shield className="w-5 h-5 text-[#E6002B]" />
+                          <span>Escudo Oficial & Video del Hero (Film Estadio)</span>
+                        </h4>
+                        <span className="px-2 py-0.5 rounded bg-red-50 dark:bg-[#E6002B]/15 border border-red-200 dark:border-[#E6002B]/35 text-[10px] font-mono font-bold uppercase text-[#E6002B] dark:text-[#ff4d6d]">
+                          Admin & Marketing
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-neutral-400">
+                        Cambia el escudo del club (barra superior, Escudo 3D y pie de página) y el video que se reproduce en <strong>03 Film Estadio</strong>.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => scrollToSection('home')}
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800 cursor-pointer"
+                    >
+                      <span>Ver Portada</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {/* Card A: Club Shield Upload & URL */}
+                    <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-neutral-900/70 border border-slate-200 dark:border-neutral-800 shadow-xs dark:shadow-none flex flex-col justify-between gap-4">
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-mono uppercase font-bold text-[#E6002B] flex items-center gap-1.5">
+                            <Shield className="w-3.5 h-3.5" />
+                            <span>Escudo Oficial del Club</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playUiClick();
+                              updateClubInfo({ shieldUrl: DEFAULT_SHIELD_URL });
+                              triggerSaveNotification('Escudo restaurado al original');
+                            }}
+                            className="text-[11px] font-mono text-slate-500 hover:text-[#E6002B] dark:text-neutral-400 dark:hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Restaurar</span>
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-4">
+                          <div className="w-24 h-24 rounded-2xl bg-slate-100 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 flex items-center justify-center p-2.5 shrink-0">
+                            <img
+                              src={clubShieldSrc}
+                              alt="Vista previa del escudo del club"
+                              onError={(e) => {
+                                const target = e.currentTarget;
+                                if (!target.src.endsWith(DEFAULT_SHIELD_URL)) {
+                                  target.src = DEFAULT_SHIELD_URL;
+                                }
+                              }}
+                              className="w-full h-full object-contain"
+                            />
+                          </div>
+
+                          <div className="flex-1 min-w-0 space-y-2">
+                            <label className="w-full px-3.5 py-2.5 rounded-xl bg-[#E6002B] hover:bg-[#c80025] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm">
+                              <Camera className="w-4 h-4 shrink-0" />
+                              <span>Subir Escudo (PNG)</span>
+                              <input
+                                type="file"
+                                accept="image/png,image/webp,image/svg+xml,image/jpeg"
+                                onChange={handleClubShieldUpload}
+                                className="hidden"
+                              />
+                            </label>
+                            <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-snug">
+                              Recomendado: <strong>PNG sin fondo</strong> (cuadrado 512×512 px). Se actualiza al instante en el Navbar, Escudo 3D y Footer.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                            O pegar enlace directo del escudo (URL)
+                          </label>
+                          <input
+                            type="text"
+                            value={
+                              content.clubInfo.shieldUrl?.startsWith('data:')
+                                ? ''
+                                : content.clubInfo.shieldUrl || ''
+                            }
+                            placeholder={
+                              content.clubInfo.shieldUrl?.startsWith('data:')
+                                ? 'Escudo subido desde archivo (guardado en la nube)'
+                                : '/logo-mc-shield.png o https://...'
+                            }
+                            onChange={(e) => updateClubInfo({ shieldUrl: e.target.value })}
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-[#E6002B]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Card B: Hero Stadium Video (03 Film Estadio) */}
+                    <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-neutral-900/70 border border-slate-200 dark:border-neutral-800 shadow-xs dark:shadow-none flex flex-col justify-between gap-4">
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-mono uppercase font-bold text-[#E6002B] flex items-center gap-1.5">
+                            <Video className="w-3.5 h-3.5" />
+                            <span>Video del Hero (03 Film Estadio)</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playUiClick();
+                              updateHero({
+                                videoUrl: DEFAULT_ASSETS.video.film,
+                                videoPosterUrl: DEFAULT_ASSETS.video.poster,
+                              });
+                              triggerSaveNotification('Video del Hero restaurado al original');
+                            }}
+                            className="text-[11px] font-mono text-slate-500 hover:text-[#E6002B] dark:text-neutral-400 dark:hover:text-white flex items-center gap-1 cursor-pointer transition-colors"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Restaurar</span>
+                          </button>
+                        </div>
+
+                        {/* Live Video Preview */}
+                        <div className="relative w-full h-36 rounded-xl overflow-hidden bg-slate-950 border border-slate-200 dark:border-neutral-800">
+                          {parsedHeroVideo.kind === 'direct' ? (
+                            <video
+                              key={parsedHeroVideo.src}
+                              src={parsedHeroVideo.src}
+                              poster={heroPosterSrc}
+                              muted
+                              loop
+                              playsInline
+                              controls
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <iframe
+                              key={parsedHeroVideo.embedUrl}
+                              src={parsedHeroVideo.embedUrl}
+                              title="Vista previa del video del Hero"
+                              allow="autoplay; fullscreen; picture-in-picture"
+                              className="w-full h-full border-0"
+                            />
+                          )}
+                          <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-black/75 text-white text-[10px] font-mono font-bold pointer-events-none">
+                            {parsedHeroVideo.label}
+                          </span>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400 block mb-1">
+                            Enlace del Video (MP4, YouTube, Shorts, Vimeo o Google Drive)
+                          </label>
+                          <input
+                            type="text"
+                            value={content.hero.videoUrl || ''}
+                            placeholder="https://youtube.com/watch?v=... o https://.../video.mp4"
+                            onChange={(e) => updateHero({ videoUrl: e.target.value })}
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-[#E6002B]"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <label className="text-[10px] font-mono uppercase text-slate-600 dark:text-neutral-400">
+                              Imagen de Portada / Poster (para MP4)
+                            </label>
+                            <label className="text-[11px] font-semibold text-[#E6002B] hover:underline flex items-center gap-1 cursor-pointer">
+                              <ImageIcon className="w-3 h-3" />
+                              <span>Subir portada</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={handleHeroPosterUpload}
+                                className="hidden"
+                              />
+                            </label>
+                          </div>
+                          <input
+                            type="text"
+                            value={
+                              content.hero.videoPosterUrl?.startsWith('data:')
+                                ? ''
+                                : content.hero.videoPosterUrl || ''
+                            }
+                            placeholder={
+                              content.hero.videoPosterUrl?.startsWith('data:')
+                                ? 'Portada subida desde archivo (guardada en la nube)'
+                                : 'https://.../portada-estadio.jpg'
+                            }
+                            onChange={(e) => updateHero({ videoPosterUrl: e.target.value })}
+                            className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-300 dark:border-neutral-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-[#E6002B]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800">
                   <div>
                     <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">
@@ -1537,13 +1798,6 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       Edita las 4 palabras de impacto del titular y la narrativa de presentación.
                     </p>
                   </div>
-                  <button
-                    onClick={() => scrollToSection('home')}
-                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
-                  >
-                    <span>Ver en la página</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </button>
                 </div>
 
                 {/* 4 Headline Words */}

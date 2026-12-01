@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Compass, Eye, Heart, Shield, Users, Sparkles, ArrowRight, CheckCircle2 } from 'lucide-react';
-import { useSiteContent } from '../utils/ContentContext';
+import { useSiteContent, getClubShieldUrl } from '../utils/ContentContext';
 import { Spotlight } from './Spotlight';
 import { playUiClick } from '../utils/soundEffects';
 
@@ -12,6 +12,7 @@ const PILLAR_ICONS = [Shield, Heart, Sparkles, Users];
 export const SectionAboutUs: React.FC = () => {
   const { content } = useSiteContent();
   const about = content.aboutUs;
+  const shieldSrc = getClubShieldUrl(content.clubInfo);
   const [activeTab, setActiveTab] = useState<AboutTab>('overview');
 
   const tabs: { id: AboutTab; label: string }[] = [
@@ -161,7 +162,7 @@ export const SectionAboutUs: React.FC = () => {
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 mb-6 border-b border-slate-200 dark:border-white/10">
                 <div className="flex items-center gap-4">
                   <img
-                    src="/logo-mc-shield.png"
+                    src={shieldSrc}
                     alt="Escudo Oficial Club MC Martín Careaga"
                     width={48}
                     height={48}
@@ -328,7 +329,7 @@ export const SectionAboutUs: React.FC = () => {
 
               <div className="lg:col-span-4 bg-slate-50 dark:bg-black/30 border border-slate-200 dark:border-white/10 rounded-xl p-6 space-y-4 text-center">
                 <img
-                  src="/logo-mc-shield.png"
+                  src={shieldSrc}
                   alt="Club MC Martín Careaga"
                   className="w-20 h-20 object-contain mx-auto"
                 />

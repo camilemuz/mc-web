@@ -8,6 +8,7 @@ import {
   stripUndefined,
 } from '../firebase';
 import {
+  ASSETS as DEFAULT_ASSETS,
   HERO as DEFAULT_HERO,
   SQUADS_DATA as DEFAULT_SQUADS,
   METHOD_STEPS as DEFAULT_METHOD_STEPS,
@@ -33,6 +34,8 @@ export interface HeroData {
   dataPoints: { value: string; label: string };
   avgScore: { value: string; label: string };
   insight: { kicker: string; title: string };
+  videoUrl?: string;
+  videoPosterUrl?: string;
 }
 
 export interface MethodStep {
@@ -87,6 +90,14 @@ export interface ClubInfo {
   mapsUrl: string;
   instagram: string;
   facebook: string;
+  shieldUrl?: string;
+}
+
+export const DEFAULT_SHIELD_URL = '/logo-mc-shield.png';
+
+export function getClubShieldUrl(clubInfo?: Partial<ClubInfo>): string {
+  const custom = clubInfo?.shieldUrl?.trim();
+  return custom && custom.length > 0 ? custom : DEFAULT_SHIELD_URL;
 }
 
 export interface AboutPillar {
@@ -295,6 +306,7 @@ export const DEFAULT_CLUB_INFO: ClubInfo = {
   mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Alto+Obrajes+La+Paz+Bolivia',
   instagram: 'https://instagram.com/clubcareagamc',
   facebook: 'https://facebook.com/clubcareagamc',
+  shieldUrl: DEFAULT_SHIELD_URL,
 };
 
 const INITIAL_CONTENT: SiteContentState = {
@@ -308,6 +320,8 @@ const INITIAL_CONTENT: SiteContentState = {
     dataPoints: { ...DEFAULT_HERO.dataPoints },
     avgScore: { ...DEFAULT_HERO.avgScore },
     insight: { ...DEFAULT_HERO.insight },
+    videoUrl: DEFAULT_ASSETS.video.film,
+    videoPosterUrl: DEFAULT_ASSETS.video.poster,
   },
   aboutUs: {
     ...DEFAULT_ABOUT_US,

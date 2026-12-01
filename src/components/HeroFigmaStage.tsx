@@ -1,7 +1,8 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { motion, useScroll, useTransform, useSpring } from 'motion/react';
 import { ASSETS } from '../content';
-import { useSiteContent } from '../utils/ContentContext';
+import { useSiteContent, getClubShieldUrl } from '../utils/ContentContext';
+import { parseHeroVideoSource } from '../utils/videoUrl';
 import { playUiClick, playGoalCheer, playWhoosh } from '../utils/soundEffects';
 import { Shield, ChevronLeft, ChevronRight, Zap, Trophy, Volume2, VolumeX } from 'lucide-react';
 
@@ -88,6 +89,9 @@ const STAR_PLAYERS: StarPlayer[] = [
 export const HeroFigmaStage: React.FC<HeroFigmaStageProps> = ({ onOpenStore }) => {
   const { content } = useSiteContent();
   const HERO = content.hero;
+  const shieldSrc = getClubShieldUrl(content.clubInfo);
+  const heroVideo = parseHeroVideoSource(HERO.videoUrl, ASSETS.video.film);
+  const heroVideoPoster = (HERO.videoPosterUrl || '').trim() || ASSETS.video.poster;
   const [mounted, setMounted] = useState(false);
 
   // Interactive Mode Selector: 'players3d' | 'shield3d' | 'film'
@@ -482,12 +486,12 @@ export const HeroFigmaStage: React.FC<HeroFigmaStageProps> = ({ onOpenStore }) =
                   className="relative z-10 w-[280px] sm:w-[340px] lg:w-[365px] 2xl:w-[410px] h-[340px] sm:h-[385px] lg:h-[405px] 2xl:h-[465px] flex items-end justify-center transition-transform duration-200 ease-out"
                 >
                   <img
-                    src={activePlayer.image || '/logo-mc-shield.png'}
+                    src={activePlayer.image || shieldSrc}
                     alt={`Jugador destacado del primer plantel: ${activePlayer.name}`}
                     onError={(e) => {
                       const target = e.currentTarget;
-                      if (!target.src.endsWith('/logo-mc-shield.png')) {
-                        target.src = '/logo-mc-shield.png';
+                      if (target.src !== shieldSrc && !target.src.endsWith('/logo-mc-shield.png')) {
+                        target.src = shieldSrc;
                       }
                     }}
                     className="w-full h-full object-contain object-bottom filter drop-shadow-[0_22px_35px_rgba(0,0,0,0.45)] dark:drop-shadow-[0_24px_45px_rgba(0,0,0,0.9)] [mask-image:linear-gradient(to_bottom,black_76%,transparent_100%)] rounded-b-full"
@@ -594,10 +598,16 @@ export const HeroFigmaStage: React.FC<HeroFigmaStageProps> = ({ onOpenStore }) =
 
                   <div className="relative w-52 h-52 sm:w-60 sm:h-60 z-20 flex items-center justify-center filter drop-shadow-[0_12px_28px_rgba(230,0,43,0.45)] dark:drop-shadow-[0_0_32px_rgba(230,0,43,0.75)] transition-all">
                     <img
-                      src="/logo-mc-shield.png"
+                      src={shieldSrc}
                       alt="Escudo Oficial Club MC Martín Careaga"
                       width={240}
                       height={240}
+                      onError={(e) => {
+                        const target = e.currentTarget;
+                        if (!target.src.endsWith('/logo-mc-shield.png')) {
+                          target.src = '/logo-mc-shield.png';
+                        }
+                      }}
                       className="w-full h-full object-contain"
                     />
                   </div>
@@ -621,28 +631,42 @@ export const HeroFigmaStage: React.FC<HeroFigmaStageProps> = ({ onOpenStore }) =
             {/* VIEW MODE 3: FILM ESTADIO                                     */}
             {/* ------------------------------------------------------------- */}
             {showcaseMode === 'film' && (
-              <div className="relative w-[320px] h-[320px] sm:w-[410px] sm:h-[410px] rounded-full overflow-hidden border-2 border-[#E6002B]/50 shadow-2xl shadow-black/60 z-10">
-                <video
-                  ref={videoRef}
-                  src={ASSETS.video.film}
-                  poster={ASSETS.video.poster}
-                  autoPlay
-                  loop
-                  muted={isMuted}
-                  playsInline
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/30 pointer-events-none" />
+              <div className="relative w-[320px] h-[320px] sm:w-[410px] sm:h-[410px] rounded-full overflow-hidden border-2 border-[#E6002B]/50 shadow-2xl shadow-black/60 z-10 bg-black">
+                {heroVideo.kind === 'direct' ? (
+                  <>
+                    <video
+                      key={heroVideo.src}
+                      ref={videoRef}
+                      src={heroVideo.src}
+                      poster={heroVideoPoster}
+                      autoPlay
+                      loop
+                      muted={isMuted}
+                      playsInline
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/30 pointer-events-none" />
 
-                <button
-                  type="button"
-                  onClick={() => setIsMuted(!isMuted)}
-                  aria-label={isMuted ? 'Activar sonido del estadio' : 'Silenciar sonido del estadio'}
-                  className="absolute bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/80 border border-white/25 text-white text-xs font-mono z-30 cursor-pointer hover:bg-[#E6002B] transition-colors flex items-center gap-2"
-                >
-                  {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
-                  <span>{isMuted ? 'Activar Audio' : 'Silenciar'}</span>
-                </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsMuted(!isMuted)}
+                      aria-label={isMuted ? 'Activar sonido del estadio' : 'Silenciar sonido del estadio'}
+                      className="absolute bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/80 border border-white/25 text-white text-xs font-mono z-30 cursor-pointer hover:bg-[#E6002B] transition-colors flex items-center gap-2"
+                    >
+                      {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+                      <span>{isMuted ? 'Activar Audio' : 'Silenciar'}</span>
+                    </button>
+                  </>
+                ) : (
+                  <iframe
+                    key={heroVideo.embedUrl}
+                    src={heroVideo.embedUrl}
+                    title="Film Estadio Club MC Martín Careaga"
+                    allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+                    allowFullScreen
+                    className="w-full h-full border-0 scale-125"
+                  />
+                )}
               </div>
             )}
           </div>

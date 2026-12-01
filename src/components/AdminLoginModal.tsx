@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Shield, AlertCircle, CheckCircle2, Cloud } from 'lucide-react';
 import { playUiClick, playGoalCheer } from '../utils/soundEffects';
 import { useAuth } from '../utils/AuthContext';
+import { useSiteContent, getClubShieldUrl } from '../utils/ContentContext';
 
 interface AdminLoginModalProps {
   isOpen: boolean;
@@ -15,6 +16,8 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   onSuccess,
 }) => {
   const { signInWithGoogle, authError, clearAuthError, isAdmin } = useAuth();
+  const { content } = useSiteContent();
+  const shieldSrc = getClubShieldUrl(content.clubInfo);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Only clear previous auth errors when the modal is freshly opened
@@ -80,7 +83,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
         <div className="text-center mb-6">
           <div className="relative w-16 h-16 mx-auto mb-3 flex items-center justify-center">
             <img
-              src="/logo-mc-shield.png"
+              src={shieldSrc}
               alt="Escudo Oficial MC"
               className="w-full h-full object-contain filter drop-shadow-[0_4px_12px_rgba(230,0,43,0.35)]"
             />
