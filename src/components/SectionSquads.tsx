@@ -44,9 +44,16 @@ export const SectionSquads: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: 8-Row Squads Selector */}
         <div className="lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-[11px] font-mono text-slate-500 dark:text-neutral-400">
+            <span>Entrenamientos formativos: <strong className="text-slate-800 dark:text-neutral-200">1h 30min por sesión</strong></span>
+            <span>Primer Plantel: <strong className="text-[#E6002B]">2 a 3 hs (o 1h 30min)</strong></span>
+          </div>
           <ul className="flex flex-col divide-y divide-slate-200 dark:divide-white/5 border-y border-slate-200 dark:border-white/10">
             {SQUADS_DATA.map((squad) => {
               const isSelected = squad.id === selectedId;
+              const durationText = formatSquadDuration(squad);
+              const isCustomDuration =
+                durationText.toLowerCase().replace(/\s+/g, '') !== '1h30min';
               return (
                 <li key={squad.id} className="relative">
                   <button
@@ -80,9 +87,11 @@ export const SectionSquads: React.FC = () => {
                     </div>
 
                     <div className="relative z-10 flex items-center gap-4 sm:gap-6 text-xs font-mono">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-neutral-300 border border-slate-200 dark:border-white/5 tabular-nums whitespace-nowrap">
-                        {formatSquadDuration(squad)}
-                      </span>
+                      {isCustomDuration && (
+                        <span className="px-2 py-0.5 rounded bg-[#E6002B]/10 text-[#E6002B] border border-[#E6002B]/25 tabular-nums whitespace-nowrap">
+                          {durationText}
+                        </span>
+                      )}
                       <span className="text-[#E6002B] font-semibold hidden sm:inline">
                         {squad.level}
                       </span>
