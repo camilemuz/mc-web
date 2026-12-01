@@ -10,6 +10,7 @@ export const FloatingWhatsAppButton: React.FC = () => {
   const whatsappRaw = content.clubInfo.whatsapp || '+591 76543210';
   const whatsappClean = whatsappRaw.replace(/[^0-9]/g, '') || '59176543210';
   const activeBranches = (content.branches || []).filter((b) => b.active);
+  const monthlyFee = content.memberships?.[0]?.monthly ?? 300;
 
   useEffect(() => {
     if (!open) return;
@@ -50,7 +51,7 @@ export const FloatingWhatsAppButton: React.FC = () => {
           {/* Quick Options */}
           <div className="p-3 space-y-2 max-h-[65vh] overflow-y-auto">
             <p className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-neutral-400 font-bold px-1">
-              Inscripciones por Sucursal (300 Bs./mes)
+              Inscripciones por Sucursal ({monthlyFee} Bs./mes)
             </p>
             {activeBranches.map((branch) => (
               <a

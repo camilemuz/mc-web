@@ -382,7 +382,7 @@ export const DEFAULT_FIXTURES: CategoryFixture[] = [
   {
     id: 'fix-8',
     category: 'Sub-7',
-    opponent: ' Tigres del Sur',
+    opponent: 'Tigres del Sur',
     competition: 'Encuentro Iniciación Sub-7',
     dateISO: futureIsoDate(6),
     time: '11:15',

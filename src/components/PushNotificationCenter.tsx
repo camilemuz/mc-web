@@ -368,7 +368,7 @@ export const LiveAlertToast: React.FC<LiveAlertToastProps> = ({ alert, onDismiss
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-4 right-4 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-2xl bg-white dark:bg-[#111116] border border-[#E6002B]/60 shadow-2xl p-4 animate-in fade-in slide-in-from-bottom-4"
+      className="fixed bottom-20 right-4 sm:bottom-24 sm:right-6 z-50 w-[calc(100vw-2rem)] max-w-sm rounded-2xl bg-white dark:bg-[#111116] border border-[#E6002B]/60 shadow-2xl p-4 animate-in fade-in slide-in-from-bottom-4"
     >
       <div className="flex items-start gap-3">
         <div className="w-9 h-9 rounded-xl bg-[#E6002B]/15 border border-[#E6002B]/40 flex items-center justify-center shrink-0">
