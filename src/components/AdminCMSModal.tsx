@@ -40,9 +40,12 @@ import {
   DEFAULT_SHIELD_URL,
   FIXTURE_CATEGORIES,
   getClubShieldUrl,
+  DEFAULT_SECTION_VISIBILITY,
+  SectionVisibility,
 } from '../utils/ContentContext';
 import { ASSETS as DEFAULT_ASSETS } from '../content';
 import { parseHeroVideoSource } from '../utils/videoUrl';
+import { computeLiveClock } from '../utils/matchClock';
 import { useTheme } from '../utils/ThemeContext';
 import { useAuth } from '../utils/AuthContext';
 import {
@@ -97,7 +100,13 @@ import {
   Loader2,
   Video,
   Package,
-  QrCode
+  QrCode,
+  Eye,
+  EyeOff,
+  Play,
+  Pause,
+  Square,
+  Gamepad2
 } from 'lucide-react';
 
 interface AdminCMSModalProps {
@@ -203,6 +212,7 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     updateBranches,
     updateEvents,
     updateFixtures,
+    updateSectionVisibility,
     resetAllContent,
     exportContentJson,
     importContentJson
@@ -214,6 +224,25 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const [adminClockNow, setAdminClockNow] = useState<number>(() => Date.now());
+
+  const sectionVisibility: SectionVisibility = {
+    ...DEFAULT_SECTION_VISIBILITY,
+    ...(content.sectionVisibility || {}),
+  };
+
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'match' || !liveMatch.clockRunning || liveMatch.status !== 'live') {
+      return;
+    }
+    setAdminClockNow(Date.now());
+    const timer = window.setInterval(() => {
+      setAdminClockNow(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isOpen, activeTab, liveMatch.clockRunning, liveMatch.status, liveMatch.clockStartedAtMs]);
+
+  const adminLiveClock = computeLiveClock(liveMatch, adminClockNow);
 
   // Team & Marketing Access State (Firestore /admins collection)
   const [teamAdmins, setTeamAdmins] = useState<TeamAdminRecord[]>([]);
@@ -952,7 +981,17 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     }, 150);
   };
 
-  // Match score handlers
+  // Section Visibility Toggle (Admin & Marketing)
+  const handleToggleSectionVisibility = (key: keyof SectionVisibility, label: string) => {
+    playUiClick();
+    const nextValue = !sectionVisibility[key];
+    updateSectionVisibility({ [key]: nextValue });
+    triggerSaveNotification(
+      nextValue ? `${label}: VISIBLE en la web pública` : `${label}: OCULTO en la web pública`
+    );
+  };
+
+  // Match score & automatic clock handlers
   const handleScoreChange = (team: 'home' | 'away', delta: number) => {
     playUiClick();
     const updated = { ...liveMatch };
@@ -961,8 +1000,170 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
     } else {
       updated.scoreAway = Math.max(0, (updated.scoreAway || 0) + delta);
     }
+    if (delta > 0 && team === 'home') playGoalCheer();
     onUpdateLiveMatch(updated);
     triggerSaveNotification('Marcador actualizado');
+  };
+
+  const handleStartFirstHalf = () => {
+    playUiClick();
+    const now = Date.now();
+    setAdminClockNow(now);
+    onUpdateLiveMatch({
+      ...liveMatch,
+      status: 'live',
+      clockPhase: 'first_half',
+      clockBaseMinute: 0,
+      clockStartedAtMs: now,
+      clockRunning: true,
+      currentMinute: 1,
+    });
+    setNewEventMinute(1);
+    triggerSaveNotification('1er Tiempo iniciado — reloj corriendo en vivo');
+  };
+
+  const handleHalftime = () => {
+    playUiClick();
+    onUpdateLiveMatch({
+      ...liveMatch,
+      status: 'live',
+      clockPhase: 'halftime',
+      clockBaseMinute: 45,
+      clockStartedAtMs: null,
+      clockRunning: false,
+      currentMinute: 45,
+    });
+    setNewEventMinute(45);
+    triggerSaveNotification('Entretiempo marcado (45\' HT)');
+  };
+
+  const handleStartSecondHalf = () => {
+    playUiClick();
+    const now = Date.now();
+    setAdminClockNow(now);
+    onUpdateLiveMatch({
+      ...liveMatch,
+      status: 'live',
+      clockPhase: 'second_half',
+      clockBaseMinute: 45,
+      clockStartedAtMs: now,
+      clockRunning: true,
+      currentMinute: 46,
+    });
+    setNewEventMinute(46);
+    triggerSaveNotification('2do Tiempo iniciado desde el 45\'');
+  };
+
+  const handleToggleClockPause = () => {
+    playUiClick();
+    const now = Date.now();
+    if (liveMatch.clockRunning && liveMatch.status === 'live') {
+      const snap = computeLiveClock(liveMatch, now);
+      onUpdateLiveMatch({
+        ...liveMatch,
+        currentMinute: snap.minute,
+        clockBaseMinute: snap.minute,
+        clockStartedAtMs: null,
+        clockRunning: false,
+      });
+      triggerSaveNotification(`Cronómetro pausado en el ${snap.minute}'`);
+    } else {
+      const resumeMin = Math.max(0, Math.min(120, liveMatch.currentMinute ?? liveMatch.clockBaseMinute ?? 0));
+      setAdminClockNow(now);
+      onUpdateLiveMatch({
+        ...liveMatch,
+        status: 'live',
+        clockPhase:
+          liveMatch.clockPhase === 'second_half' || resumeMin >= 45 ? 'second_half' : 'first_half',
+        clockBaseMinute: resumeMin,
+        clockStartedAtMs: now,
+        clockRunning: true,
+        currentMinute: resumeMin,
+      });
+      triggerSaveNotification(`Cronómetro reanudado desde el ${resumeMin}'`);
+    }
+  };
+
+  const handleFinishMatch = () => {
+    playUiClick();
+    const snap = computeLiveClock(liveMatch, Date.now());
+    const finalMin = Math.max(90, snap.minute);
+    onUpdateLiveMatch({
+      ...liveMatch,
+      status: 'finished',
+      clockPhase: 'finished',
+      clockBaseMinute: finalMin,
+      clockStartedAtMs: null,
+      clockRunning: false,
+      currentMinute: finalMin,
+    });
+    triggerSaveNotification('Partido marcado como FINALIZADO');
+  };
+
+  const handleResetNewMatch = () => {
+    playUiClick();
+    onUpdateLiveMatch({
+      ...liveMatch,
+      status: 'upcoming',
+      scoreHome: 0,
+      scoreAway: 0,
+      currentMinute: 0,
+      clockPhase: 'pre',
+      clockBaseMinute: 0,
+      clockStartedAtMs: null,
+      clockRunning: false,
+      timeline: [],
+      stats: {
+        possessionHome: 50,
+        possessionAway: 50,
+        shotsHome: 0,
+        shotsAway: 0,
+        shotsOnTargetHome: 0,
+        shotsOnTargetAway: 0,
+        passesAccuracyHome: 80,
+        passesAccuracyAway: 80,
+        foulsHome: 0,
+        foulsAway: 0,
+        cornersHome: 0,
+        cornersAway: 0,
+        xGHome: 0,
+        xGAway: 0,
+      },
+    });
+    setNewEventMinute(1);
+    triggerSaveNotification('Marcador y estadísticas reiniciados a 0 - 0');
+  };
+
+  const handleAdjustStat = (field: keyof Match['stats'], delta: number) => {
+    playUiClick();
+    const currentVal = liveMatch.stats?.[field] ?? 0;
+    const nextVal = Math.max(0, currentVal + delta);
+    onUpdateLiveMatch({
+      ...liveMatch,
+      stats: {
+        ...liveMatch.stats,
+        [field]: nextVal,
+      },
+    });
+  };
+
+  const handlePossessionChange = (homePct: number) => {
+    const clamped = Math.max(10, Math.min(90, Math.round(homePct)));
+    onUpdateLiveMatch({
+      ...liveMatch,
+      stats: {
+        ...liveMatch.stats,
+        possessionHome: clamped,
+        possessionAway: 100 - clamped,
+      },
+    });
+  };
+
+  const handleRemoveTimelineEvent = (idx: number) => {
+    playUiClick();
+    const nextTimeline = (liveMatch.timeline || []).filter((_, i) => i !== idx);
+    onUpdateLiveMatch({ ...liveMatch, timeline: nextTimeline });
+    triggerSaveNotification('Incidencia eliminada del minuto a minuto');
   };
 
   const handleAddMatchEvent = (e: React.FormEvent) => {
@@ -972,17 +1173,23 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
       minute: newEventMinute,
       type: newEventType,
       team: newEventTeam,
-      player: newEventPlayer,
-      assistOrDetail: newEventDetail
+      player: newEventPlayer.trim() || (newEventTeam === 'home' ? 'Jugador Club MC' : liveMatch.opponentShort || 'Rival'),
+      assistOrDetail: newEventDetail.trim()
     };
     const updated = {
       ...liveMatch,
-      currentMinute: Math.max(liveMatch.currentMinute || 0, newEventMinute),
-      timeline: [event, ...liveMatch.timeline]
+      currentMinute: liveMatch.clockRunning
+        ? Math.max(adminLiveClock.minute, newEventMinute)
+        : Math.max(liveMatch.currentMinute || 0, newEventMinute),
+      timeline: [event, ...(liveMatch.timeline || [])]
     };
     if (newEventType === 'goal') {
-      if (newEventTeam === 'home') updated.scoreHome = (updated.scoreHome || 0) + 1;
-      else updated.scoreAway = (updated.scoreAway || 0) + 1;
+      if (newEventTeam === 'home') {
+        updated.scoreHome = (updated.scoreHome || 0) + 1;
+        playGoalCheer();
+      } else {
+        updated.scoreAway = (updated.scoreAway || 0) + 1;
+      }
     }
     onUpdateLiveMatch(updated);
     triggerSaveNotification('¡Evento añadido en vivo!');
@@ -1582,6 +1789,111 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       {branchesList.filter((b) => b.active).map((b) => b.zone).join(' · ') || 'Configurar'}
                     </p>
                   </button>
+                </div>
+
+                {/* Section Visibility Control (Admin & Marketing) */}
+                <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-neutral-900/70 border border-slate-200 dark:border-neutral-800 space-y-3.5 shadow-xs dark:shadow-none">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h5 className="text-xs font-mono uppercase tracking-wider font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                        <Eye className="w-4 h-4 text-[#E6002B]" />
+                        <span>Visibilidad de Módulos en la Web Pública (ON / OFF)</span>
+                      </h5>
+                      <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                        Activa u oculta secciones al instante sin perder datos. Disponible para Administradores y Marketing.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {(
+                      [
+                        {
+                          key: 'liveMatchCenter' as const,
+                          label: 'Match Center en Vivo',
+                          desc: 'Marcador en directo, cronómetro y estadísticas del partido.',
+                          icon: Radio,
+                        },
+                        {
+                          key: 'memberCard' as const,
+                          label: 'Carnet Digital de Socio',
+                          desc: 'Credencial interactiva descargable en Zona Hincha.',
+                          icon: CreditCard,
+                        },
+                        {
+                          key: 'mvpPoll' as const,
+                          label: 'Encuesta MVP de la Jornada',
+                          desc: 'Votación interactiva del mejor jugador del partido.',
+                          icon: Trophy,
+                        },
+                        {
+                          key: 'arcadeGames' as const,
+                          label: 'Arcade de Juegos & Ranking Global',
+                          desc: 'Penales MC, Dominaditas y Salón de la Fama (Top 40).',
+                          icon: Gamepad2,
+                        },
+                      ] as const
+                    ).map((item) => {
+                      const Icon = item.icon;
+                      const isOn = sectionVisibility[item.key];
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => handleToggleSectionVisibility(item.key, item.label)}
+                          aria-pressed={isOn}
+                          className={`flex items-center justify-between gap-3 p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            isOn
+                              ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/60 hover:border-emerald-400'
+                              : 'bg-slate-50 dark:bg-neutral-950/60 border-slate-200 dark:border-neutral-800 hover:border-slate-300 dark:hover:border-neutral-700'
+                          }`}
+                        >
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div
+                              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${
+                                isOn
+                                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
+                                  : 'bg-slate-200/70 dark:bg-neutral-900 border-slate-300 dark:border-neutral-800 text-slate-500 dark:text-neutral-500'
+                              }`}
+                            >
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight">
+                                {item.label}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5 leading-snug">
+                                {item.desc}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            <span
+                              className={`inline-flex items-center w-11 h-6 rounded-full p-0.5 transition-colors ${
+                                isOn ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-neutral-700'
+                              }`}
+                            >
+                              <span
+                                className={`w-5 h-5 rounded-full bg-white shadow-sm transform transition-transform ${
+                                  isOn ? 'translate-x-5' : 'translate-x-0'
+                                }`}
+                              />
+                            </span>
+                            <span
+                              className={`text-[10px] font-mono font-bold uppercase ${
+                                isOn
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-slate-500 dark:text-neutral-500'
+                              }`}
+                            >
+                              {isOn ? 'Visible' : 'Oculto'}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Quick 1-Click Everyday Actions */}
@@ -2877,74 +3189,229 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-neutral-800">
                   <div>
                     <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white">
-                      Match Center: Marcador & Incidencias en Vivo
+                      Match Center: Marcador, Cronómetro & Estadísticas en Vivo
                     </h4>
                     <p className="text-xs text-slate-600 dark:text-neutral-400">
-                      Controla el resultado en directo, el minuto de juego y publica goles en tiempo real.
+                      Inicia el cronómetro con 1 toque para que los minutos corran solos para todos los hinchas y actualiza goles o estadísticas desde la cancha.
                     </p>
                   </div>
-                  <button
-                    onClick={() => scrollToSection('match-center')}
-                    className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800"
-                  >
-                    <span>Ver en la página</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSectionVisibility('liveMatchCenter', 'Match Center en Vivo')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 border transition-all cursor-pointer ${
+                        sectionVisibility.liveMatchCenter
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/25'
+                          : 'bg-amber-500/15 border-amber-500/40 text-amber-800 dark:text-amber-300 hover:bg-amber-500/25'
+                      }`}
+                    >
+                      {sectionVisibility.liveMatchCenter ? (
+                        <>
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Visible en la Web</span>
+                        </>
+                      ) : (
+                        <>
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>Oculto en la Web (Activar)</span>
+                        </>
+                      )}
+                    </button>
+                    {sectionVisibility.liveMatchCenter && (
+                      <button
+                        type="button"
+                        onClick={() => scrollToSection('match-center')}
+                        className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-900 hover:bg-slate-100 dark:hover:bg-neutral-800 text-xs font-mono text-slate-700 dark:text-neutral-300 hover:text-slate-950 dark:hover:text-white flex items-center gap-1.5 border border-slate-200 dark:border-neutral-800 cursor-pointer"
+                      >
+                        <span>Ver en la página</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
+                {!sectionVisibility.liveMatchCenter && (
+                  <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-900/60 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-amber-900 dark:text-amber-200">
+                      <strong>Modo borrador:</strong> El Match Center en Vivo está oculto para el público. Puedes preparar rival, marcador o probar el cronómetro aquí y activarlo cuando empiece el partido.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSectionVisibility('liveMatchCenter', 'Match Center en Vivo')}
+                      className="px-3 py-1.5 rounded-lg bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold cursor-pointer shrink-0"
+                    >
+                      Mostrar en la Web Ahora
+                    </button>
+                  </div>
+                )}
+
+                {/* 1-TAP AUTOMATIC MATCH CLOCK PANEL */}
                 <div className="p-5 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <span className="text-xs font-mono uppercase tracking-wider font-bold text-[#E6002B] flex items-center gap-1.5">
+                        <Clock className="w-4 h-4" />
+                        <span>Cronómetro Automático de 1 Toque</span>
+                      </span>
+                      <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                        No necesitas cambiar el minuto manualmente: inicia el 1er o 2do tiempo y el reloj avanzará solo en tiempo real.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2.5 bg-slate-50 dark:bg-neutral-950 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-neutral-800">
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full ${
+                          adminLiveClock.isRunning
+                            ? 'bg-emerald-500 animate-pulse'
+                            : liveMatch.status === 'finished'
+                            ? 'bg-slate-400'
+                            : 'bg-amber-500'
+                        }`}
+                      />
+                      <span className="font-mono font-black text-xl tabular-nums text-slate-900 dark:text-white">
+                        {adminLiveClock.formatted}
+                      </span>
+                      <span className="text-[10px] font-mono font-bold uppercase text-slate-500 dark:text-neutral-400 border-l border-slate-200 dark:border-neutral-800 pl-2">
+                        {adminLiveClock.phaseLabel}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleStartFirstHalf}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Iniciar 1er Tiempo (0&apos;)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleHalftime}
+                      className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Pause className="w-3.5 h-3.5" />
+                      <span>Entretiempo (45&apos; HT)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleStartSecondHalf}
+                      className="px-3.5 py-2 rounded-xl bg-[#E6002B] hover:bg-[#FF1A40] text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      <span>Iniciar 2do Tiempo (45&apos;)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleToggleClockPause}
+                      className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-neutral-800 hover:bg-slate-200 dark:hover:bg-neutral-700 text-slate-800 dark:text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-200 dark:border-neutral-700"
+                    >
+                      {adminLiveClock.isRunning ? (
+                        <>
+                          <Pause className="w-3.5 h-3.5" />
+                          <span>Pausar</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3.5 h-3.5" />
+                          <span>Reanudar</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleFinishMatch}
+                      className="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-neutral-950 hover:bg-slate-800 dark:hover:bg-neutral-800 text-white text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-700"
+                    >
+                      <Square className="w-3.5 h-3.5 fill-current" />
+                      <span>Finalizar (FT)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleResetNewMatch}
+                      className="px-3.5 py-2 rounded-xl bg-white dark:bg-neutral-900 hover:bg-red-50 dark:hover:bg-red-950/30 text-slate-700 dark:text-neutral-300 hover:text-[#E6002B] text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-200 dark:border-neutral-800 ml-auto"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Nuevo Partido 0-0</span>
+                    </button>
+                  </div>
+
+                  {/* Scoreboard & Match Metadata */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center pt-2">
                     {/* Home Score */}
                     <div className="bg-slate-50 dark:bg-neutral-950 p-4 rounded-xl border border-slate-200 dark:border-neutral-800 text-center">
                       <span className="text-xs text-slate-600 dark:text-neutral-400 block mb-1 font-mono">Goles Club MC (Local)</span>
                       <div className="flex items-center justify-center gap-3">
                         <button
+                          type="button"
                           onClick={() => handleScoreChange('home', -1)}
-                          className="w-8 h-8 rounded bg-white dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 text-lg font-bold cursor-pointer"
+                          className="w-9 h-9 rounded-lg bg-white dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 text-lg font-bold cursor-pointer border border-slate-200 dark:border-neutral-800"
                         >
                           -
                         </button>
-                        <span className="text-4xl font-black font-mono text-slate-900 dark:text-white">
+                        <span className="text-4xl font-black font-mono tabular-nums text-slate-900 dark:text-white">
                           {liveMatch.scoreHome || 0}
                         </span>
                         <button
+                          type="button"
                           onClick={() => handleScoreChange('home', 1)}
-                          className="w-8 h-8 rounded bg-[#E6002B] text-white hover:bg-[#FF1A40] text-lg font-bold cursor-pointer"
+                          className="w-9 h-9 rounded-lg bg-[#E6002B] text-white hover:bg-[#FF1A40] text-lg font-bold cursor-pointer"
                         >
                           +
                         </button>
                       </div>
                     </div>
 
-                    {/* Minute & Status */}
+                    {/* Manual Minute Adjustment & Status */}
                     <div className="bg-slate-50 dark:bg-neutral-950 p-4 rounded-xl border border-slate-200 dark:border-neutral-800 text-center space-y-2">
-                      <span className="text-xs text-slate-600 dark:text-neutral-400 block font-mono">Minuto de Juego</span>
+                      <span className="text-xs text-slate-600 dark:text-neutral-400 block font-mono">
+                        Ajuste Manual de Minuto
+                      </span>
                       <div className="flex items-center justify-center gap-2">
                         <input
                           type="number"
                           min={0}
                           max={120}
-                          value={liveMatch.currentMinute || 74}
-                          onChange={(e) =>
-                            onUpdateLiveMatch({ ...liveMatch, currentMinute: Number(e.target.value) })
-                          }
+                          value={adminLiveClock.isRunning ? adminLiveClock.minute : (liveMatch.currentMinute ?? 0)}
+                          onChange={(e) => {
+                            const val = Math.max(0, Math.min(120, Number(e.target.value) || 0));
+                            const now = Date.now();
+                            setAdminClockNow(now);
+                            onUpdateLiveMatch({
+                              ...liveMatch,
+                              currentMinute: val,
+                              clockBaseMinute: val,
+                              clockStartedAtMs: liveMatch.clockRunning ? now : null,
+                            });
+                          }}
                           className="w-20 bg-white dark:bg-neutral-900 border border-slate-300 dark:border-neutral-700 text-slate-900 dark:text-white font-mono font-bold text-center text-xl rounded-lg py-1 focus:border-[#E6002B]"
                         />
                         <span className="text-xs text-slate-600 dark:text-neutral-400 font-mono">min</span>
                       </div>
 
-                      <div className="pt-2 flex justify-center gap-1">
+                      <div className="pt-1 flex justify-center gap-1">
                         {(['upcoming', 'live', 'finished'] as const).map((st) => (
                           <button
                             key={st}
+                            type="button"
                             onClick={() => {
                               playUiClick();
-                              onUpdateLiveMatch({ ...liveMatch, status: st });
+                              onUpdateLiveMatch({
+                                ...liveMatch,
+                                status: st,
+                                clockRunning: st === 'live' ? liveMatch.clockRunning : false,
+                                clockPhase:
+                                  st === 'upcoming'
+                                    ? 'pre'
+                                    : st === 'finished'
+                                    ? 'finished'
+                                    : liveMatch.clockPhase || 'first_half',
+                              });
                             }}
                             className={`px-2 py-0.5 text-[10px] font-bold rounded uppercase cursor-pointer ${
                               liveMatch.status === st
                                 ? 'bg-[#E6002B] text-white'
-                                : 'bg-white dark:bg-neutral-900 text-slate-600 dark:text-neutral-400'
+                                : 'bg-white dark:bg-neutral-900 text-slate-600 dark:text-neutral-400 border border-slate-200 dark:border-neutral-800'
                             }`}
                           >
                             {st === 'live' ? 'En Vivo' : st === 'upcoming' ? 'Próximo' : 'Final'}
@@ -2960,17 +3427,19 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                       </span>
                       <div className="flex items-center justify-center gap-3">
                         <button
+                          type="button"
                           onClick={() => handleScoreChange('away', -1)}
-                          className="w-8 h-8 rounded bg-white dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 text-lg font-bold cursor-pointer"
+                          className="w-9 h-9 rounded-lg bg-white dark:bg-neutral-900 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-800 text-lg font-bold cursor-pointer border border-slate-200 dark:border-neutral-800"
                         >
                           -
                         </button>
-                        <span className="text-4xl font-black font-mono text-slate-900 dark:text-white">
+                        <span className="text-4xl font-black font-mono tabular-nums text-slate-900 dark:text-white">
                           {liveMatch.scoreAway || 0}
                         </span>
                         <button
+                          type="button"
                           onClick={() => handleScoreChange('away', 1)}
-                          className="w-8 h-8 rounded bg-slate-100 dark:bg-neutral-800 text-slate-900 dark:text-white hover:bg-slate-100 dark:hover:bg-neutral-700 text-lg font-bold cursor-pointer"
+                          className="w-9 h-9 rounded-lg bg-slate-200 dark:bg-neutral-800 text-slate-900 dark:text-white hover:bg-slate-300 dark:hover:bg-neutral-700 text-lg font-bold cursor-pointer"
                         >
                           +
                         </button>
@@ -2978,34 +3447,141 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                    <div>
-                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1 font-mono">Rival</label>
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2">
+                    <div className="sm:col-span-2">
+                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1 font-mono uppercase">Rival (Nombre completo)</label>
                       <input
                         type="text"
                         value={liveMatch.opponent}
                         onChange={(e) => onUpdateLiveMatch({ ...liveMatch, opponent: e.target.value })}
-                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1 font-mono">Competición</label>
+                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1 font-mono uppercase">Sigla (3 letras)</label>
+                      <input
+                        type="text"
+                        maxLength={5}
+                        value={liveMatch.opponentShort}
+                        onChange={(e) =>
+                          onUpdateLiveMatch({ ...liveMatch, opponentShort: e.target.value.toUpperCase() })
+                        }
+                        placeholder="RIV"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold uppercase text-slate-900 dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1 font-mono uppercase">Competición</label>
                       <input
                         type="text"
                         value={liveMatch.competition}
                         onChange={(e) => onUpdateLiveMatch({ ...liveMatch, competition: e.target.value })}
-                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                       />
                     </div>
-                    <div>
-                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1 font-mono">Estadio / Predio</label>
+                    <div className="sm:col-span-4">
+                      <label className="text-[10px] text-slate-600 dark:text-neutral-400 block mb-1 font-mono uppercase">Estadio / Predio</label>
                       <input
                         type="text"
                         value={liveMatch.venue}
                         onChange={(e) => onUpdateLiveMatch({ ...liveMatch, venue: e.target.value })}
-                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
+                        className="w-full bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white"
                       />
                     </div>
+                  </div>
+                </div>
+
+                {/* QUICK 1-TAP LIVE STATS PANEL */}
+                <div className="p-5 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-4">
+                  <div>
+                    <span className="text-xs font-mono uppercase tracking-wider font-bold text-[#E6002B] flex items-center gap-1.5">
+                      <Activity className="w-4 h-4" />
+                      <span>Estadísticas Rápidas en Cancha (+1 / -1)</span>
+                    </span>
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                      Actualiza remates, tiros al arco, córners, faltas y posesión con un solo toque desde el celular.
+                    </p>
+                  </div>
+
+                  {/* Possession Slider */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-mono font-bold">
+                      <span className="text-[#E6002B]">Club MC {liveMatch.stats?.possessionHome ?? 50}%</span>
+                      <span className="text-[10px] uppercase text-slate-500 dark:text-neutral-400">Posesión Estimada</span>
+                      <span className="text-slate-700 dark:text-neutral-300">
+                        {liveMatch.stats?.possessionAway ?? 50}% {liveMatch.opponentShort || 'Rival'}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={15}
+                      max={85}
+                      step={1}
+                      value={liveMatch.stats?.possessionHome ?? 50}
+                      onChange={(e) => handlePossessionChange(Number(e.target.value))}
+                      className="w-full accent-[#E6002B] cursor-pointer"
+                    />
+                  </div>
+
+                  {/* Quick Stat Steppers */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {(
+                      [
+                        { label: 'Tiros Totales', homeKey: 'shotsHome' as const, awayKey: 'shotsAway' as const },
+                        { label: 'Tiros al Arco', homeKey: 'shotsOnTargetHome' as const, awayKey: 'shotsOnTargetAway' as const },
+                        { label: 'Tiros de Esquina', homeKey: 'cornersHome' as const, awayKey: 'cornersAway' as const },
+                        { label: 'Faltas Cometidas', homeKey: 'foulsHome' as const, awayKey: 'foulsAway' as const },
+                      ] as const
+                    ).map((stat) => (
+                      <div
+                        key={stat.label}
+                        className="p-3 rounded-xl bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleAdjustStat(stat.homeKey, -1)}
+                            className="w-7 h-7 rounded-md bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-300 font-bold text-sm cursor-pointer"
+                          >
+                            -
+                          </button>
+                          <span className="w-7 text-center font-mono font-black text-sm tabular-nums text-[#E6002B]">
+                            {liveMatch.stats?.[stat.homeKey] ?? 0}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAdjustStat(stat.homeKey, 1)}
+                            className="w-7 h-7 rounded-md bg-[#E6002B] text-white font-bold text-sm cursor-pointer"
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-slate-600 dark:text-neutral-400 text-center">
+                          {stat.label}
+                        </span>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleAdjustStat(stat.awayKey, -1)}
+                            className="w-7 h-7 rounded-md bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 text-slate-700 dark:text-neutral-300 font-bold text-sm cursor-pointer"
+                          >
+                            -
+                          </button>
+                          <span className="w-7 text-center font-mono font-black text-sm tabular-nums text-slate-900 dark:text-white">
+                            {liveMatch.stats?.[stat.awayKey] ?? 0}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAdjustStat(stat.awayKey, 1)}
+                            className="w-7 h-7 rounded-md bg-slate-200 dark:bg-neutral-800 text-slate-900 dark:text-white font-bold text-sm cursor-pointer"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
 
@@ -3014,9 +3590,21 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                   onSubmit={handleAddMatchEvent}
                   className="p-5 bg-white dark:bg-neutral-900/60 rounded-xl border border-slate-200 dark:border-neutral-800 space-y-4"
                 >
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#E6002B] block">
-                    Publicar Incidencia en Tiempo Real
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#E6002B] block">
+                      Publicar Incidencia en Tiempo Real
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playUiClick();
+                        setNewEventMinute(Math.max(1, adminLiveClock.minute));
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-neutral-800 hover:bg-slate-200 dark:hover:bg-neutral-700 text-[10px] font-mono font-bold text-slate-700 dark:text-neutral-200 cursor-pointer border border-slate-200 dark:border-neutral-700"
+                    >
+                      Usar minuto actual ({Math.max(1, adminLiveClock.minute)}&apos;)
+                    </button>
+                  </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                     <div>
@@ -3085,6 +3673,40 @@ export const AdminCMSModal: React.FC<AdminCMSModalProps> = ({
                     <Plus className="w-4 h-4" />
                     <span>Publicar Incidencia en Vivo</span>
                   </button>
+
+                  {(liveMatch.timeline || []).length > 0 && (
+                    <div className="pt-3 border-t border-slate-200 dark:border-neutral-800 space-y-2">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 dark:text-neutral-400 block">
+                        Incidencias Publicadas ({liveMatch.timeline.length})
+                      </span>
+                      <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                        {liveMatch.timeline.map((ev, idx) => (
+                          <div
+                            key={`${ev.minute}-${ev.player}-${idx}`}
+                            className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800 text-xs"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="font-mono font-bold text-[#E6002B] shrink-0">{ev.minute}&apos;</span>
+                              <span className="font-semibold text-slate-900 dark:text-white truncate">{ev.player}</span>
+                              {ev.assistOrDetail && (
+                                <span className="text-slate-500 dark:text-neutral-400 truncate hidden sm:inline">
+                                  · {ev.assistOrDetail}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveTimelineEvent(idx)}
+                              title="Eliminar incidencia"
+                              className="p-1 text-slate-400 hover:text-[#E6002B] cursor-pointer shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </form>
               </div>
             )}

@@ -382,12 +382,129 @@
         }
       },
       "required": ["id", "token", "mode", "topics", "platform", "updatedAt"]
+    },
+    "StoreOrder": {
+      "title": "StoreOrder",
+      "description": "Private official store order containing buyer PII (admin-only reads).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderNumber": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 40
+        },
+        "customerEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "customerAddress": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 240
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["qr", "card", "tigo"],
+          "maxLength": 16
+        },
+        "itemsSummary": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2500
+        },
+        "itemsCount": {
+          "type": "number"
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "shipping": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pendiente", "Pagado", "En Preparación", "Entregado", "Cancelado"],
+          "maxLength": 32
+        },
+        "createdAtLabel": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "orderNumber", "customerName", "customerPhone", "customerEmail", "customerAddress", "paymentMethod", "itemsSummary", "itemsCount", "subtotal", "shipping", "total", "status", "createdAtLabel", "createdAt"]
+    },
+    "ArcadeRecord": {
+      "title": "ArcadeRecord",
+      "description": "Public Fan Zone arcade high-score entry (no PII; capped at Top 40 per game).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "game": {
+          "type": "string",
+          "enum": ["penalties", "juggle"],
+          "maxLength": 16
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 14
+        },
+        "score": {
+          "type": "number"
+        },
+        "streak": {
+          "type": "number"
+        },
+        "dateLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "game", "name", "score", "streak", "dateLabel", "createdAtMs", "createdAt"]
     }
   },
   "firestore": {
     "/site_config/{docId}": {
       "schema": { "$ref": "#/entities/SiteConfigDoc" },
-      "description": "Singleton configuration documents: 'content' (CMS sections) and 'live_match' (Match Center live state)."
+      "description": "Singleton configuration documents: 'content' (CMS sections & visibility toggles) and 'live_match' (Match Center live state & clock)."
     },
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
@@ -416,6 +533,14 @@
     "/push_subscriptions/{subId}": {
       "schema": { "$ref": "#/entities/PushSubscription" },
       "description": "Registered FCM/browser push subscriptions (admin-only reads; write-only opt-in by unguessable subscription ID)."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/StoreOrder" },
+      "description": "Private store orders (PII strictly isolated to verified admins; public checkout create)."
+    },
+    "/arcade_records/{recordId}": {
+      "schema": { "$ref": "#/entities/ArcadeRecord" },
+      "description": "Public Club MC arcade leaderboard records (immutable after creation, capped at Top 40 per game, admin-moderated)."
     }
   }
 }

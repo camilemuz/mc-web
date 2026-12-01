@@ -189,6 +189,20 @@ service cloud.firestore {
         && data.createdAtLabel is string && data.createdAtLabel.size() <= 64;
     }
 
+    function isValidArcadeRecord(data, recordId) {
+      return data.keys().hasAll(['id', 'game', 'name', 'score', 'streak', 'dateLabel', 'createdAtMs', 'createdAt'])
+        && data.keys().hasOnly(['id', 'game', 'name', 'score', 'streak', 'dateLabel', 'createdAtMs', 'createdAt'])
+        && data.id is string && data.id == recordId && isValidId(data.id)
+        && data.game is string && data.game in ['penalties', 'juggle']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 14
+        && data.score is number
+        && ((data.game == 'penalties' && data.score >= 1 && data.score <= 5)
+          || (data.game == 'juggle' && data.score >= 1 && data.score <= 999))
+        && data.streak is number && data.streak >= 0 && data.streak <= 999
+        && data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 24
+        && data.createdAtMs is number && data.createdAtMs > 0;
+    }
+
     // =========================================================
     // 1. SITE CONFIGURATION (Public Read, Verified Admin Write)
     // =========================================================
@@ -372,6 +386,19 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
         && isAdmin();
       allow delete: if isVerifiedUser() && isValidId(orderId) && isAdmin();
+    }
+
+    // =========================================================
+    // 10. ARCADE HALL OF FAME RECORDS (Public Read/Create, Immutable, Admin Prune)
+    // =========================================================
+    match /arcade_records/{recordId} {
+      allow get: if isValidId(recordId);
+      allow list: if true;
+      allow create: if isValidId(recordId)
+        && isValidArcadeRecord(incoming(), recordId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(recordId) && isAdmin();
     }
   }
 }

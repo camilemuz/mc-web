@@ -51,6 +51,10 @@ export interface Match {
   scoreHome?: number;
   scoreAway?: number;
   currentMinute?: number;
+  clockPhase?: 'pre' | 'first_half' | 'halftime' | 'second_half' | 'finished';
+  clockStartedAtMs?: number | null;
+  clockBaseMinute?: number;
+  clockRunning?: boolean;
   timeline: MatchEvent[];
   stats: {
     possessionHome: number;

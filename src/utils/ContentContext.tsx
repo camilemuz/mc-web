@@ -393,6 +393,20 @@ export const DEFAULT_FIXTURES: CategoryFixture[] = [
   },
 ];
 
+export interface SectionVisibility {
+  liveMatchCenter: boolean;
+  memberCard: boolean;
+  mvpPoll: boolean;
+  arcadeGames: boolean;
+}
+
+export const DEFAULT_SECTION_VISIBILITY: SectionVisibility = {
+  liveMatchCenter: false,
+  memberCard: false,
+  mvpPoll: true,
+  arcadeGames: true,
+};
+
 export interface SiteContentState {
   hero: HeroData;
   aboutUs: AboutUsData;
@@ -410,6 +424,7 @@ export interface SiteContentState {
   events: ClubEvent[];
   fixtures: CategoryFixture[];
   clubAlerts: ClubAlert[];
+  sectionVisibility: SectionVisibility;
 }
 
 export const DEFAULT_CLUB_INFO: ClubInfo = {
@@ -467,6 +482,7 @@ const INITIAL_CONTENT: SiteContentState = {
   events: DEFAULT_EVENTS.map((e) => ({ ...e })),
   fixtures: DEFAULT_FIXTURES.map((f) => ({ ...f, opponent: f.opponent.trim() })),
   clubAlerts: [],
+  sectionVisibility: { ...DEFAULT_SECTION_VISIBILITY },
 };
 
 const STORAGE_KEY = 'mc_site_content_dynamic_v6';
@@ -602,6 +618,10 @@ function mergeWithInitial(parsed: Partial<SiteContentState>): SiteContentState {
     branches: branchesMerged,
     fixtures: fixturesMerged,
     clubAlerts: Array.isArray(parsed.clubAlerts) ? parsed.clubAlerts.slice(0, 30) : [],
+    sectionVisibility: {
+      ...DEFAULT_SECTION_VISIBILITY,
+      ...(parsed.sectionVisibility || {}),
+    },
     clubInfo: {
       ...INITIAL_CONTENT.clubInfo,
       ...(parsed.clubInfo || {}),
@@ -631,6 +651,7 @@ interface ContentContextType {
   updateEvents: (events: ClubEvent[]) => void;
   updateFixtures: (fixtures: CategoryFixture[]) => void;
   updateClubAlerts: (alerts: ClubAlert[]) => void;
+  updateSectionVisibility: (patch: Partial<SectionVisibility>) => void;
   resetAllContent: () => void;
   exportContentJson: () => string;
   importContentJson: (jsonString: string) => boolean;
@@ -856,6 +877,17 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
     applyContentUpdate((prev) => ({ ...prev, clubAlerts: clubAlerts.slice(0, 30) }));
   };
 
+  const updateSectionVisibility = (patch: Partial<SectionVisibility>) => {
+    applyContentUpdate((prev) => ({
+      ...prev,
+      sectionVisibility: {
+        ...DEFAULT_SECTION_VISIBILITY,
+        ...(prev.sectionVisibility || {}),
+        ...patch,
+      },
+    }));
+  };
+
   const resetAllContent = () => {
     applyContentUpdate(() => INITIAL_CONTENT);
     try {
@@ -908,6 +940,7 @@ export const ContentProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateEvents,
         updateFixtures,
         updateClubAlerts,
+        updateSectionVisibility,
         resetAllContent,
         exportContentJson,
         importContentJson,

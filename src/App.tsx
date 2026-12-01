@@ -1063,10 +1063,12 @@ export default function App() {
         {/* 2. Próximos Partidos de Todas las Categorías (Sub-7 a Primer Plantel) + Cuenta Regresiva Real */}
         <UpcomingFixturesSection />
 
-        {/* 3. Match Center en Vivo (Pizarra Táctica & Minuto a Minuto) */}
-        <Suspense fallback={<div className="py-16 text-center text-xs font-mono text-slate-400">Cargando Match Center...</div>}>
-          <MatchCenterSection match={liveMatch} />
-        </Suspense>
+        {/* 3. Match Center en Vivo (controlado por interruptor de visibilidad en CMS) */}
+        {content.sectionVisibility?.liveMatchCenter && (
+          <Suspense fallback={<div className="py-16 text-center text-xs font-mono text-slate-400">Cargando Match Center...</div>}>
+            <MatchCenterSection match={liveMatch} />
+          </Suspense>
+        )}
 
         <VelocityMarquee words={[...content.domains]} baseVelocity={-0.28} />
 

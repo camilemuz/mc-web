@@ -1,4 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import {
+  collection,
+  doc,
+  onSnapshot,
+  setDoc,
+  deleteDoc,
+  serverTimestamp,
+  writeBatch,
+} from 'firebase/firestore';
 import confetti from 'canvas-confetti';
 import {
   Trophy,
@@ -11,6 +20,7 @@ import {
   Crown,
   Check,
   X,
+  Trash2,
 } from 'lucide-react';
 import {
   playUiClick,
@@ -21,6 +31,8 @@ import {
   playArcadeTickSound,
   playArcadeGameOverSound,
 } from '../utils/soundEffects';
+import { db, sanitizeId, OperationType, handleFirestoreError } from '../firebase';
+import { useAuth } from '../utils/AuthContext';
 
 type MiniGameMode = 'penalties' | 'juggle';
 type ArcadeEndStep = 'none' | 'enter_name' | 'continue_prompt';
@@ -31,6 +43,7 @@ interface ArcadeRecord {
   score: number;
   streak?: number;
   dateLabel: string;
+  createdAtMs?: number;
   isHouse?: boolean;
 }
 
@@ -41,7 +54,8 @@ const PENALTY_RECORDS_KEY = 'mc_arcade_records_penalties_v1';
 const JUGGLE_RECORDS_KEY = 'mc_arcade_records_juggle_v1';
 const PLAYER_NAME_KEY = 'mc_arcade_player_name_v1';
 
-const MAX_LEADERBOARD_ENTRIES = 8;
+const MAX_LEADERBOARD_ENTRIES = 40;
+const COLLAPSED_LEADERBOARD_COUNT = 8;
 
 const DEFAULT_PENALTY_RECORDS: ArcadeRecord[] = [
   { id: 'house-p-1', name: 'MARTÍN C.', score: 5, streak: 5, dateLabel: 'Club MC', isHouse: true },
@@ -115,7 +129,7 @@ const sortRecords = (mode: MiniGameMode, list: ArcadeRecord[]): ArcadeRecord[] =
       }
       if (a.isHouse && !b.isHouse) return 1;
       if (!a.isHouse && b.isHouse) return -1;
-      return 0;
+      return (b.createdAtMs || 0) - (a.createdAtMs || 0);
     })
     .slice(0, MAX_LEADERBOARD_ENTRIES);
 };
@@ -269,9 +283,12 @@ function drawSoccerBall(
 }
 
 export const SoccerMiniGames: React.FC = () => {
+  const { isAdmin } = useAuth();
   const [gameMode, setGameMode] = useState<MiniGameMode>('penalties');
+  const [cloudRankingStatus, setCloudRankingStatus] = useState<'connecting' | 'synced' | 'local'>('connecting');
+  const [showFullTop40, setShowFullTop40] = useState(false);
 
-  // Persistent Personal Records & Named Arcade Leaderboards
+  // Persistent Personal Records & Named Arcade Leaderboards (Synced to Firebase Top 40)
   const [penaltyBestStreak, setPenaltyBestStreak] = useState<number>(() =>
     readStoredNumber(PENALTY_BEST_STREAK_KEY)
   );
@@ -286,6 +303,85 @@ export const SoccerMiniGames: React.FC = () => {
   const [juggleRecords, setJuggleRecords] = useState<ArcadeRecord[]>(() =>
     readStoredRecords(JUGGLE_RECORDS_KEY, DEFAULT_JUGGLE_RECORDS, 'juggle')
   );
+
+  // Real-time Firestore listener for Global Arcade Hall of Fame (auto-prunes #41+ when admin is signed in)
+  useEffect(() => {
+    const colRef = collection(db, 'arcade_records');
+    const unsubscribe = onSnapshot(
+      colRef,
+      (snapshot) => {
+        setCloudRankingStatus('synced');
+        const remotePenalties: ArcadeRecord[] = [];
+        const remoteJuggle: ArcadeRecord[] = [];
+
+        snapshot.docs.forEach((d) => {
+          const data = d.data();
+          const rec: ArcadeRecord = {
+            id: d.id,
+            name: String(data.name || 'JUGADOR MC').slice(0, 14),
+            score: Math.max(0, Math.floor(Number(data.score) || 0)),
+            streak: typeof data.streak === 'number' ? Math.max(0, Math.floor(data.streak)) : 0,
+            dateLabel: String(data.dateLabel || 'Club MC').slice(0, 24),
+            createdAtMs: typeof data.createdAtMs === 'number' ? data.createdAtMs : 0,
+            isHouse: false,
+          };
+          if (data.game === 'penalties') remotePenalties.push(rec);
+          else if (data.game === 'juggle') remoteJuggle.push(rec);
+        });
+
+        const sortRaw = (mode: MiniGameMode, list: ArcadeRecord[]) =>
+          [...list].sort((a, b) => {
+            if (b.score !== a.score) return b.score - a.score;
+            if (mode === 'penalties') {
+              const streakDiff = (b.streak || 0) - (a.streak || 0);
+              if (streakDiff !== 0) return streakDiff;
+            }
+            return (b.createdAtMs || 0) - (a.createdAtMs || 0);
+          });
+
+        const sortedP = sortRaw('penalties', remotePenalties);
+        const sortedJ = sortRaw('juggle', remoteJuggle);
+
+        // Auto-prune overflow beyond Top 40 per game when an admin session is active
+        if (isAdmin) {
+          const overflowIds = [
+            ...sortedP.slice(MAX_LEADERBOARD_ENTRIES).map((r) => r.id),
+            ...sortedJ.slice(MAX_LEADERBOARD_ENTRIES).map((r) => r.id),
+          ];
+          if (overflowIds.length > 0) {
+            const batch = writeBatch(db);
+            overflowIds.forEach((id) => batch.delete(doc(db, 'arcade_records', id)));
+            void batch.commit().catch(() => {
+              // Ignore background prune errors silently
+            });
+          }
+        }
+
+        const nextPenalties =
+          sortedP.length > 0
+            ? sortedP.slice(0, MAX_LEADERBOARD_ENTRIES)
+            : sortRecords('penalties', DEFAULT_PENALTY_RECORDS);
+        const nextJuggle =
+          sortedJ.length > 0
+            ? sortedJ.slice(0, MAX_LEADERBOARD_ENTRIES)
+            : sortRecords('juggle', DEFAULT_JUGGLE_RECORDS);
+
+        setPenaltyRecords(nextPenalties);
+        setJuggleRecords(nextJuggle);
+        writeStoredRecords(PENALTY_RECORDS_KEY, nextPenalties);
+        writeStoredRecords(JUGGLE_RECORDS_KEY, nextJuggle);
+      },
+      (error) => {
+        setCloudRankingStatus('local');
+        const code = (error as { code?: string })?.code || '';
+        if (code !== 'permission-denied') {
+          handleFirestoreError(error, OperationType.LIST, 'arcade_records', false);
+        }
+      }
+    );
+
+    return () => unsubscribe();
+  }, [isAdmin]);
 
   // Classic Arcade End-of-Game Flow ("Ingresa tu Nombre" -> "¿Jugar de nuevo? 9..0")
   const [arcadeEndStep, setArcadeEndStep] = useState<ArcadeEndStep>('none');
@@ -589,36 +685,85 @@ export const SoccerMiniGames: React.FC = () => {
     writeStoredPlayerName(cleanName);
     setPlayerNameInput(cleanName);
 
+    const nowMs = Date.now();
+    const safeId = sanitizeId(
+      `rec-${finishedRun.mode}-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
+      'rec'
+    );
+    const boundedScore =
+      finishedRun.mode === 'penalties'
+        ? Math.max(1, Math.min(5, Math.floor(finishedRun.score)))
+        : Math.max(1, Math.min(999, Math.floor(finishedRun.score)));
+    const boundedStreak =
+      finishedRun.mode === 'penalties'
+        ? Math.max(0, Math.min(999, Math.floor(finishedRun.streak || 0)))
+        : 0;
+    const dateLabel = formatTodayShort().slice(0, 24) || 'Hoy';
+
     const newRecord: ArcadeRecord = {
-      id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: safeId,
       name: cleanName,
-      score: finishedRun.score,
-      streak: finishedRun.mode === 'penalties' ? finishedRun.streak || 0 : undefined,
-      dateLabel: formatTodayShort(),
+      score: boundedScore,
+      streak: boundedStreak,
+      dateLabel,
+      createdAtMs: nowMs,
       isHouse: false,
     };
 
+    const currentList = finishedRun.mode === 'penalties' ? penaltyRecords : juggleRecords;
+    const realCloudList = currentList.filter((r) => !r.isHouse);
+    const updated = sortRecords(finishedRun.mode, [...realCloudList, newRecord]);
+    const rankIdx = updated.findIndex((r) => r.id === safeId);
+    const qualifiedForTop40 = rankIdx !== -1;
+
     if (finishedRun.mode === 'penalties') {
-      const updated = sortRecords('penalties', [...penaltyRecords, newRecord]);
-      setPenaltyRecords(updated);
-      writeStoredRecords(PENALTY_RECORDS_KEY, updated);
-      const rank = updated.findIndex((r) => r.id === newRecord.id);
-      setLastSavedRecordId(newRecord.id);
-      setLastSavedRank(rank !== -1 ? rank + 1 : null);
-      if (rank !== -1 && rank < 3) fireGoalConfetti();
+      const nextDisplay = updated.length > 0 ? updated : sortRecords('penalties', [...currentList, newRecord]);
+      setPenaltyRecords(nextDisplay);
+      writeStoredRecords(PENALTY_RECORDS_KEY, nextDisplay);
     } else {
-      const updated = sortRecords('juggle', [...juggleRecords, newRecord]);
-      setJuggleRecords(updated);
-      writeStoredRecords(JUGGLE_RECORDS_KEY, updated);
-      const rank = updated.findIndex((r) => r.id === newRecord.id);
-      setLastSavedRecordId(newRecord.id);
-      setLastSavedRank(rank !== -1 ? rank + 1 : null);
-      if (rank !== -1 && rank < 3) fireGoalConfetti();
+      const nextDisplay = updated.length > 0 ? updated : sortRecords('juggle', [...currentList, newRecord]);
+      setJuggleRecords(nextDisplay);
+      writeStoredRecords(JUGGLE_RECORDS_KEY, nextDisplay);
+    }
+
+    setLastSavedRecordId(qualifiedForTop40 ? safeId : null);
+    setLastSavedRank(qualifiedForTop40 ? rankIdx + 1 : null);
+    if (qualifiedForTop40 && rankIdx < 3) fireGoalConfetti();
+
+    // Persist to Firebase Firestore only if it enters the Top 40 (prevents DB bloat)
+    if (qualifiedForTop40) {
+      void setDoc(doc(db, 'arcade_records', safeId), {
+        id: safeId,
+        game: finishedRun.mode,
+        name: cleanName,
+        score: boundedScore,
+        streak: boundedStreak,
+        dateLabel,
+        createdAtMs: nowMs,
+        createdAt: serverTimestamp(),
+      }).catch((err) => {
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'permission-denied') {
+          setCloudRankingStatus('local');
+        } else {
+          handleFirestoreError(err, OperationType.CREATE, `arcade_records/${safeId}`, false);
+        }
+      });
     }
 
     playArcadeCoinSound();
     setContinueCountdown(9);
     setArcadeEndStep('continue_prompt');
+  };
+
+  const handleAdminDeleteRecord = async (recordId: string) => {
+    if (!isAdmin) return;
+    playUiClick();
+    try {
+      await deleteDoc(doc(db, 'arcade_records', recordId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `arcade_records/${recordId}`, false);
+    }
   };
 
   const handleSkipSave = () => {
@@ -1705,31 +1850,42 @@ export const SoccerMiniGames: React.FC = () => {
         </div>
       </div>
 
-      {/* RIGHT: Hall of Fame / Tabla de Récords Arcade */}
+      {/* RIGHT: Hall of Fame / Tabla de Récords Arcade (Firebase Global Top 40) */}
       <div className="lg:col-span-5 bg-slate-50 dark:bg-[#0D0D12] border border-slate-200 dark:border-neutral-800 rounded-2xl p-5 flex flex-col gap-4">
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-neutral-800">
           <div>
             <div className="flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-[#E6002B]">
               <Trophy className="w-3.5 h-3.5" />
-              <span>Salón de la Fama Arcade</span>
+              <span>
+                {cloudRankingStatus === 'synced'
+                  ? 'Ranking Global Firebase · Top 40'
+                  : 'Salón de la Fama Arcade'}
+              </span>
             </div>
             <h4 className="text-lg font-bold font-display text-slate-900 dark:text-white mt-0.5">
               {gameMode === 'penalties' ? 'RÉCORDS · PENALES MC' : 'RÉCORDS · DOMINADITAS'}
             </h4>
           </div>
-          <span className="text-[11px] font-mono text-slate-500 dark:text-neutral-400 whitespace-nowrap">
-            Top {activeRecords.length}
+          <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-neutral-400 whitespace-nowrap">
+            {activeRecords.length}/{MAX_LEADERBOARD_ENTRIES}
           </span>
         </div>
 
         {/* High Score Table */}
-        <div className="space-y-1.5">
-          {activeRecords.map((rec, idx) => {
+        <div
+          className={`space-y-1.5 ${
+            showFullTop40 ? 'max-h-[420px] overflow-y-auto pr-1' : ''
+          }`}
+        >
+          {(showFullTop40
+            ? activeRecords
+            : activeRecords.slice(0, COLLAPSED_LEADERBOARD_COUNT)
+          ).map((rec, idx) => {
             const isRecent = rec.id === lastSavedRecordId;
             return (
               <div
                 key={rec.id}
-                className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
+                className={`px-3 py-2 rounded-xl border flex items-center justify-between gap-2 transition-colors group ${
                   isRecent
                     ? 'bg-[#E6002B]/10 border-[#E6002B] dark:bg-[#E6002B]/15'
                     : idx === 0
@@ -1771,22 +1927,51 @@ export const SoccerMiniGames: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="text-right shrink-0 font-mono tabular-nums">
-                  <span className="text-sm font-black text-slate-900 dark:text-white">
-                    {gameMode === 'penalties' ? `${rec.score}/5` : rec.score}
-                  </span>
-                  <span className="block text-[10px] text-slate-500 dark:text-neutral-400">
-                    {gameMode === 'penalties' ? 'goles' : rec.score === 1 ? 'toque' : 'toques'}
-                  </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="text-right font-mono tabular-nums">
+                    <span className="text-sm font-black text-slate-900 dark:text-white">
+                      {gameMode === 'penalties' ? `${rec.score}/5` : rec.score}
+                    </span>
+                    <span className="block text-[10px] text-slate-500 dark:text-neutral-400">
+                      {gameMode === 'penalties' ? 'goles' : rec.score === 1 ? 'toque' : 'toques'}
+                    </span>
+                  </div>
+                  {isAdmin && !rec.isHouse && (
+                    <button
+                      type="button"
+                      onClick={() => handleAdminDeleteRecord(rec.id)}
+                      title="Eliminar registro del ranking"
+                      aria-label={`Eliminar récord de ${rec.name}`}
+                      className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-md text-slate-400 hover:text-[#E6002B] hover:bg-red-50 dark:hover:bg-red-950/40 transition-all cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
             );
           })}
         </div>
 
+        {activeRecords.length > COLLAPSED_LEADERBOARD_COUNT && (
+          <button
+            type="button"
+            onClick={() => {
+              playUiClick();
+              setShowFullTop40((prev) => !prev);
+            }}
+            className="w-full py-1.5 rounded-lg border border-slate-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:border-[#E6002B] text-xs font-semibold text-slate-700 dark:text-neutral-300 transition-colors cursor-pointer"
+          >
+            {showFullTop40
+              ? `Mostrar solo Top ${COLLAPSED_LEADERBOARD_COUNT}`
+              : `Ver los ${activeRecords.length} récords guardados`}
+          </button>
+        )}
+
         <p className="text-[11px] text-slate-500 dark:text-neutral-400 leading-relaxed pt-1 border-t border-slate-200 dark:border-neutral-800">
-          Al terminar tu partida podrás registrar tu nombre en este tablero y elegir si quieres
-          continuar jugando al estilo clásico de máquina arcade.
+          {cloudRankingStatus === 'synced'
+            ? 'Ranking sincronizado en vivo con Firebase. Se conservan los mejores 40 puntajes de cada juego automáticamente.'
+            : 'Al terminar tu partida podrás registrar tu nombre en este tablero y continuar jugando al estilo arcade.'}
         </p>
       </div>
     </div>

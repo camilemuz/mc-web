@@ -8,6 +8,9 @@ import { SoccerMiniGames } from './SoccerMiniGames';
 
 export const FanZoneSection: React.FC = () => {
   const { content } = useSiteContent();
+  const showMvpPoll = content.sectionVisibility?.mvpPoll ?? true;
+  const showMemberCard = content.sectionVisibility?.memberCard ?? false;
+  const showArcade = content.sectionVisibility?.arcadeGames ?? true;
   const activeZones =
     (content.branches || [])
       .filter((b) => b.active)
@@ -163,6 +166,10 @@ export const FanZoneSection: React.FC = () => {
     setTimeout(() => setCardGenerated(false), 3000);
   };
 
+  if (!showMvpPoll && !showMemberCard && !showArcade) {
+    return null;
+  }
+
   return (
     <section id="comunidad" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
       {/* Header */}
@@ -174,17 +181,25 @@ export const FanZoneSection: React.FC = () => {
             <span>Experiencia Interactiva</span>
           </div>
           <h2 className="text-3xl sm:text-4xl font-bold font-display text-slate-900 dark:text-white tracking-tight">
-            ZONA FAN & SOCIOS MC
+            {showMemberCard ? 'ZONA FAN & SOCIOS MC' : 'ZONA FAN & ARCADE MC'}
           </h2>
           <p className="text-sm text-slate-600 dark:text-neutral-400 mt-1 max-w-xl">
-            Vota por las figuras de cada jornada, obtén tu Carnet Digital Oficial y accede a beneficios exclusivos del club.
+            {showMemberCard
+              ? 'Vota por las figuras de cada jornada, obtén tu Carnet Digital Oficial y desafía el ranking del club.'
+              : 'Vota por las figuras de cada jornada y compite por el #1 en el Salón de la Fama del Club MC.'}
           </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* MVP Interactive Fan Poll */}
-        <div className="lg:col-span-6 bg-white dark:bg-[#0A0A0C] border border-slate-200 dark:border-neutral-800 rounded-2xl p-6 sm:p-8 shadow-md dark:shadow-xl">
+      {(showMvpPoll || showMemberCard) && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* MVP Interactive Fan Poll */}
+          {showMvpPoll && (
+            <div
+              className={`${
+                showMemberCard ? 'lg:col-span-6' : 'lg:col-span-12 max-w-3xl mx-auto w-full'
+              } bg-white dark:bg-[#0A0A0C] border border-slate-200 dark:border-neutral-800 rounded-2xl p-6 sm:p-8 shadow-md dark:shadow-xl`}
+            >
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <Vote className="w-5 h-5 text-[#E6002B]" />
@@ -263,10 +278,16 @@ export const FanZoneSection: React.FC = () => {
               <span>¡Gracias por votar! Tu voto se ha registrado en tiempo real.</span>
             </div>
           )}
-        </div>
+            </div>
+          )}
 
-        {/* Digital Member Card Generator */}
-        <div className="lg:col-span-6 bg-white dark:bg-[#0A0A0C] border border-slate-200 dark:border-neutral-800 rounded-2xl p-6 sm:p-8 shadow-md dark:shadow-xl flex flex-col justify-between">
+          {/* Digital Member Card Generator */}
+          {showMemberCard && (
+            <div
+              className={`${
+                showMvpPoll ? 'lg:col-span-6' : 'lg:col-span-12 max-w-3xl mx-auto w-full'
+              } bg-white dark:bg-[#0A0A0C] border border-slate-200 dark:border-neutral-800 rounded-2xl p-6 sm:p-8 shadow-md dark:shadow-xl flex flex-col justify-between`}
+            >
           <div>
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
@@ -393,28 +414,32 @@ export const FanZoneSection: React.FC = () => {
                 <span>Descargar Credencial Digital Oficial</span>
               </>
             )}
-          </button>
+            </button>
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
       {/* Interactive Club Mini-Games Arcade inside Fan Zone */}
-      <div className="mt-10 bg-white dark:bg-[#0A0A0C] border border-slate-200 dark:border-neutral-800 rounded-2xl p-5 sm:p-6 shadow-md dark:shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#E6002B] uppercase tracking-wider mb-1">
-              <Gamepad2 className="w-4 h-4" />
-              <span>Arcade Interactivo Rojinegro</span>
+      {showArcade && (
+        <div className={`${showMvpPoll || showMemberCard ? 'mt-10' : ''} bg-white dark:bg-[#0A0A0C] border border-slate-200 dark:border-neutral-800 rounded-2xl p-5 sm:p-6 shadow-md dark:shadow-xl`}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#E6002B] uppercase tracking-wider mb-1">
+                <Gamepad2 className="w-4 h-4" />
+                <span>Arcade Interactivo Rojinegro</span>
+              </div>
+              <h3 className="text-xl sm:text-2xl font-bold font-display text-slate-900 dark:text-white">
+                DESAFÍO DE PENALES & DOMINIO DE BALÓN MC
+              </h3>
             </div>
-            <h3 className="text-xl sm:text-2xl font-bold font-display text-slate-900 dark:text-white">
-              DESAFÍO DE PENALES & DOMINIO DE BALÓN MC
-            </h3>
+            <span className="text-xs text-slate-500 dark:text-neutral-400">
+              Juega, guarda tu récord con tu nombre y defiende el #1
+            </span>
           </div>
-          <span className="text-xs text-slate-500 dark:text-neutral-400">
-            Juega, guarda tu récord con tu nombre y defiende el #1
-          </span>
+          <SoccerMiniGames />
         </div>
-        <SoccerMiniGames />
-      </div>
+      )}
     </section>
   );
 };

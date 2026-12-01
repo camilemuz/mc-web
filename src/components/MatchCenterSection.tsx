@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { CURRENT_LIVE_MATCH } from '../data/mockData';
 import { Match, MatchEvent } from '../types';
+import { computeLiveClock } from '../utils/matchClock';
 import { playUiClick, playWhoosh, playGoalCheer } from '../utils/soundEffects';
 import { Radio, Clock, ShieldAlert, Award, ChevronRight, Activity, Users, Flame } from 'lucide-react';
 
@@ -37,6 +38,20 @@ export const MatchCenterSection: React.FC<MatchCenterSectionProps> = ({ match: p
   const [pitch3D, setPitch3D] = useState(true);
   const [selectedTacticalPlayer, setSelectedTacticalPlayer] = useState<TacticalPlayer>(TACTICAL_STARTERS[7]); // Benítez default
   const match = propMatch || CURRENT_LIVE_MATCH;
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!match.clockRunning || match.status !== 'live') return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [match.clockRunning, match.status, match.clockStartedAtMs]);
+
+  const liveClock = computeLiveClock(match, nowMs);
+  const safeRatio = (a: number, b: number) => {
+    const total = a + b;
+    return total > 0 ? (a / total) * 100 : 50;
+  };
 
   return (
     <section id="match-center" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
@@ -46,9 +61,12 @@ export const MatchCenterSection: React.FC<MatchCenterSectionProps> = ({ match: p
           <div className="flex items-center gap-2 text-xs font-semibold text-[#E6002B] uppercase tracking-wider mb-2">
             <span>Centro de Partidos Oficial</span>
             <span aria-hidden="true">·</span>
-            <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
-              MINUTO {match.currentMinute}' EN DIRECTO
+            <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1.5 font-mono tabular-nums">
+              {liveClock.isRunning && (
+                <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-pulse" />
+              )}
+              {liveClock.phaseLabel}
+              {liveClock.isRunning ? ` (${liveClock.formatted})` : ''}
             </span>
           </div>
           <h2 className="text-3xl sm:text-4xl font-bold font-display text-slate-900 dark:text-white tracking-tight">
@@ -128,9 +146,11 @@ export const MatchCenterSection: React.FC<MatchCenterSectionProps> = ({ match: p
             </div>
 
             <div className="mt-3 flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-widest flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-ping" />
-                MIN {match.currentMinute}'
+              <span className="px-2.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400 uppercase tracking-widest flex items-center gap-1.5">
+                {liveClock.isRunning && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 animate-ping" />
+                )}
+                {liveClock.isRunning ? liveClock.formatted : liveClock.phaseLabel}
               </span>
               <span className="text-xs text-slate-600 dark:text-neutral-400">{match.competition}</span>
             </div>
@@ -139,12 +159,12 @@ export const MatchCenterSection: React.FC<MatchCenterSectionProps> = ({ match: p
 
           {/* Away Team */}
           <div className="md:col-span-4 flex items-center justify-start gap-4 order-2 md:order-3">
-            <div className="w-16 h-16 rounded-xl bg-slate-100 dark:bg-neutral-900 border border-slate-300 dark:border-neutral-700 flex items-center justify-center text-slate-700 dark:text-neutral-300 font-display font-black text-2xl shrink-0">
-              MET
+            <div className="w-16 h-16 rounded-xl bg-slate-100 dark:bg-neutral-900 border border-slate-300 dark:border-neutral-700 flex items-center justify-center text-slate-700 dark:text-neutral-300 font-display font-black text-2xl shrink-0 uppercase">
+              {(match.opponentShort || match.opponent?.slice(0, 3) || 'RIV').slice(0, 4)}
             </div>
             <div>
-              <h3 className="text-2xl sm:text-3xl font-black font-display text-slate-700 dark:text-neutral-200 tracking-wide">
-                ATL. METROPOLITANO
+              <h3 className="text-2xl sm:text-3xl font-black font-display text-slate-700 dark:text-neutral-200 tracking-wide uppercase">
+                {match.opponent || 'RIVAL'}
               </h3>
               <span className="text-xs text-slate-500 dark:text-neutral-500">Visitante</span>
             </div>
@@ -445,15 +465,15 @@ export const MatchCenterSection: React.FC<MatchCenterSectionProps> = ({ match: p
               </div>
               <div className="w-full h-2.5 bg-slate-200 dark:bg-neutral-900 rounded-full flex overflow-hidden">
                 <div
-                  className="bg-[#E6002B] h-full"
+                  className="bg-[#E6002B] h-full transition-all duration-500"
                   style={{
-                    width: `${(match.stats.shotsHome / (match.stats.shotsHome + match.stats.shotsAway)) * 100}%`
+                    width: `${safeRatio(match.stats.shotsHome, match.stats.shotsAway)}%`
                   }}
                 />
                 <div
-                  className="bg-slate-400 dark:bg-neutral-600 h-full"
+                  className="bg-slate-400 dark:bg-neutral-600 h-full transition-all duration-500"
                   style={{
-                    width: `${(match.stats.shotsAway / (match.stats.shotsHome + match.stats.shotsAway)) * 100}%`
+                    width: `${safeRatio(match.stats.shotsAway, match.stats.shotsHome)}%`
                   }}
                 />
               </div>
@@ -468,15 +488,15 @@ export const MatchCenterSection: React.FC<MatchCenterSectionProps> = ({ match: p
               </div>
               <div className="w-full h-2.5 bg-slate-200 dark:bg-neutral-900 rounded-full flex overflow-hidden">
                 <div
-                  className="bg-[#E6002B] h-full"
+                  className="bg-[#E6002B] h-full transition-all duration-500"
                   style={{
-                    width: `${(match.stats.shotsOnTargetHome / (match.stats.shotsOnTargetHome + match.stats.shotsOnTargetAway)) * 100}%`
+                    width: `${safeRatio(match.stats.shotsOnTargetHome, match.stats.shotsOnTargetAway)}%`
                   }}
                 />
                 <div
-                  className="bg-slate-400 dark:bg-neutral-600 h-full"
+                  className="bg-slate-400 dark:bg-neutral-600 h-full transition-all duration-500"
                   style={{
-                    width: `${(match.stats.shotsOnTargetAway / (match.stats.shotsOnTargetHome + match.stats.shotsOnTargetAway)) * 100}%`
+                    width: `${safeRatio(match.stats.shotsOnTargetAway, match.stats.shotsOnTargetHome)}%`
                   }}
                 />
               </div>
@@ -491,15 +511,15 @@ export const MatchCenterSection: React.FC<MatchCenterSectionProps> = ({ match: p
               </div>
               <div className="w-full h-2.5 bg-slate-200 dark:bg-neutral-900 rounded-full flex overflow-hidden">
                 <div
-                  className="bg-[#E6002B] h-full"
+                  className="bg-[#E6002B] h-full transition-all duration-500"
                   style={{
-                    width: `${(match.stats.xGHome / (match.stats.xGHome + match.stats.xGAway)) * 100}%`
+                    width: `${safeRatio(match.stats.xGHome, match.stats.xGAway)}%`
                   }}
                 />
                 <div
-                  className="bg-slate-400 dark:bg-neutral-600 h-full"
+                  className="bg-slate-400 dark:bg-neutral-600 h-full transition-all duration-500"
                   style={{
-                    width: `${(match.stats.xGAway / (match.stats.xGHome + match.stats.xGAway)) * 100}%`
+                    width: `${safeRatio(match.stats.xGAway, match.stats.xGHome)}%`
                   }}
                 />
               </div>
